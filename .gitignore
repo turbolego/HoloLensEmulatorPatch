@@ -1,0 +1,15 @@
+Emulator/
+artifacts/
+*.exe
+*.dll
+*.dll.signed
+!tools/Mono.Cecil.dll
+*.vhd
+*.vhdx
+*.avhd
+*.avhdx
+*.appx
+*.appxbundle
+*.pfx
+*.snk
+*.lnk

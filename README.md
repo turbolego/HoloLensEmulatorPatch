@@ -134,12 +134,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Cursor regression failed.' }
     -File (Join-Path $repo 'scripts\Test-XdeNetwork.ps1') `
     -EmulatorDirectory $emulator -ExpectPatched
 if ($LASTEXITCODE -ne 0) { throw 'Network regression failed.' }
+
+& $windowsPowerShell -NoProfile `
+    -File (Join-Path $repo 'scripts\Test-XdeLauncher.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Launcher regression failed.' }
 ```
 
 - Cursor: 11 cases covering unchanged UI-thread selection, nonblocking
   worker-thread notifications, dispatcher execution and unrelated notifications.
 - Network: the actual XDE API must match the Default Switch host address/mask
   and reject an unrelated MAC. A usable Default Switch IPv4 adapter is required.
+- Launcher: checks both modes and failure guards with mocked process launches;
+  it does not start the emulator.
 - The optional preservation case uses an **existing** `Microsoft Emulator NAT
   Switch`. If absent, it explicitly warns that the case was skipped and reports
   `LegacyWmiAdapterPreserved: null`. It does not create a switch.
@@ -148,10 +154,219 @@ Omitting `-ExpectPatched` tests the original failure conditions against an
 original installation; that baseline is only appropriate on a reproducing host.
 These are host regression checks, not application E2E tests.
 
-## Launch the patched emulator
+## Compare the original and patched emulator
+
+### WPF control panel
+
+Build the control panel with Windows PowerShell 5.1 from the repository root:
+
+```powershell
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Build-XdeGui.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Control panel build failed.' }
+```
+
+Run `artifacts\HoloLensEmulatorGui.exe` as administrator. Edit the original
+folder, patched folder, or VHD path if necessary, then choose **Launch original**
+or **Launch patched**. **Refresh diagnostics** shows the current paths, file
+availability, administrator status and running XDE processes. The launch log
+shows the launcher output and errors; a successful launcher exit does not prove
+the guest or simulation input is working.
+
+Diagnostics do not open the VHD: a disk-access probe during XDE startup can
+compete with XDE's exclusive access. Launch and refresh buttons are disabled
+while the helper performs preflight checks.
+
+The GUI sends only the selected original/patched directory to the elevated
+helper. The helper forwards that directory to the guarded launcher and writes
+its output to `%LOCALAPPDATA%\Microsoft\HoloLensEmulatorPatch\Logs`. If no log
+is created, the GUI reports that the helper failed before producing a log.
+
+The compiled WPF executable normally lives in `artifacts` and uses the bundled
+Windows PowerShell 5.1 launch scripts. The repository also includes an MSIX
+packaging workflow below. No emulator binaries, VM images, or installer are
+included in either build.
+
+To check GUI argument quoting and path validation without starting XDE:
+
+```powershell
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Test-XdeGui.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Control panel regression failed.' }
+```
+
+### Microsoft Store MSIX
+
+Build the MSIX draft with Windows PowerShell 5.1 and the Windows 10 SDK:
+
+```powershell
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Build-XdeMsix.ps1
+if ($LASTEXITCODE -ne 0) { throw 'MSIX build failed.' }
+
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Test-XdeMsix.ps1
+if ($LASTEXITCODE -ne 0) { throw 'MSIX package test failed.' }
+```
+
+The local build is
+`artifacts\store-package\HoloLensEmulatorControl-LocalDraft.msix`. It is an
+unsigned packaging draft with a deliberately fake `.LocalDraft` identity; it
+is **not** installable or ready to upload to Partner Center.
+
+The reserved **HoloLensEmulatorPatch** product uses:
+
+| Field | Value |
+| --- | --- |
+| Package identity name | `Turbolego.HoloLensEmulatorPatch` |
+| Publisher | `CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75` |
+| Publisher display name | `Turbolego` |
+| Package family name | `Turbolego.HoloLensEmulatorPatch_tmz4qnj6xqc4r` |
+| Store product ID | `9MWST2VC7S2S` |
+
+Store listing: [HoloLensEmulatorPatch](https://apps.microsoft.com/detail/9MWST2VC7S2S).
+The Store product ID is not the MSA app ID or an Entra client ID.
+
+To create the Store-identity package, run the following and increment the
+four-part version for later submissions:
+
+```powershell
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Build-XdeMsix.ps1 -StoreSubmission `
+    -IdentityName 'Turbolego.HoloLensEmulatorPatch' `
+    -Publisher 'CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75' `
+    -PublisherDisplayName 'Turbolego' `
+    -DisplayName 'HoloLensEmulatorPatch' -Version '1.0.0.0'
+if ($LASTEXITCODE -ne 0) { throw 'Store-identity MSIX build failed.' }
+```
+
+This writes `artifacts\store-package\HoloLensEmulatorControl.msix`. Store
+distribution signing is performed by Microsoft during submission; no signing
+key or certificate is embedded in this repository. A private draft identity
+must never be submitted as a substitute for Partner Center identity. A Store
+submission still needs the required listing details, including screenshots
+and a publicly accessible privacy-policy URL, and must pass the Windows App Certification Kit and
+Store certification. The package declares the restricted `runFullTrust`
+capability and the app launches an elevated, fixed PowerShell helper when
+needed; explain this use in the submission and expect certification review.
+
+The [privacy policy](PRIVACY.md) describes the control panel's local
+diagnostics and compatibility helper. Publish it at a publicly accessible URL
+before entering that URL in Partner Center; a link to a private repository is
+not accessible to Store customers. Alternatively, Microsoft documents an
+option to provide policy text directly in Partner Center. Review the policy
+against the released app and applicable legal requirements before submitting.
+The Store workflow does not publish or set the privacy policy.
+
+The app remains a host-side emulator control panel. It does not contain or
+install Microsoft's emulator, Hyper-V, VM disks, or the compatibility patch
+payload. Users still need a separately installed, supported HoloLens 1
+emulator and a host with Hyper-V configured. The MSIX targets Windows 10
+version 2004 (build 19041) or later; the full-trust app prompts for elevation
+when the launch action requires it.
+
+See Microsoft's [MSIX Store readiness checklist](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist)
+and [manual desktop-app packaging guide](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)
+for current identity, listing, signing, and certification requirements.
+
+#### Publish through GitHub Actions
+
+Use [Store Submission](.github/workflows/store-submission.yml) under the
+repository's **Actions** tab. It builds and validates the x64 MSIX on
+`windows-2022`, runs the GUI/launcher regressions without starting XDE, and
+uploads the unsigned package as a workflow artifact.
+
+The workflow already contains this product's public package identity, publisher,
+reserved display name, and Store ID `9MWST2VC7S2S`. No repository identity
+variables or `PRODUCT_ID` secret are needed.
+
+Create a GitHub environment named **`microsoft-store`**, restrict it to the
+default branch, and configure required reviewers to approve publishing.
+Add these **environment secrets** using the same names as the example
+HololensAirplaneViewer workflow:
+
+| Secret | Value |
+| --- | --- |
+| `AZURE_AD_TENANT_ID` | Microsoft Entra tenant associated with Partner Center |
+| `AZURE_AD_CLIENT_ID` | Entra application client ID |
+| `AZURE_AD_CLIENT_SECRET` | Entra application client secret value |
+| `SELLER_ID` | Partner Center seller ID |
+
+The Entra application needs the Partner Center **Manager** role. Per
+Microsoft's [Store CLI workflow prerequisites](https://learn.microsoft.com/en-us/windows/apps/publish/msstore-dev-cli/github-actions),
+this automation updates an already live, free Store app; complete the first
+submission and listing in Partner Center before using `submit`.
+
+Choose **`package-only`** (the default) to build without using Store credentials.
+Choose **`submit`** from the default branch to publish the validated artifact
+after environment approval. Submissions from other branches are skipped.
+Provide a version such as `1.0.1.0` higher than the version already in the Store;
+the last component must be zero. The workflow neither bumps committed versions
+nor creates GitHub releases, and concurrent runs are serialized rather than
+cancelling an active submission.
+
+The workflow's archive checks are not Windows App Certification Kit or
+clean-machine installation tests. Complete those tests and the Store listing
+requirements before approving publication. Microsoft performs its own
+certification and signing; successful CLI submission is not a guarantee that
+the app has been certified or released.
+
+### Command-line launchers
 
 Close any existing XDE instance normally and wait for its process to exit.
-Do not run two copies against the same VM/disks. From the elevated terminal:
+Do not run two copies against the same VM/disks. After building and testing the
+patch, run one of these from an elevated terminal:
+
+```powershell
+.\Launch-Original.cmd
+.\Launch-Patched.cmd
+```
+
+Alternatively, right-click either file and choose **Run as administrator**.
+Close XDE and wait for it to exit before launching the other mode. Both scripts
+use the same named VM and installed image, so guest state persists between runs;
+they do not reset or back up the VM. They refuse to launch while any XDE process
+is running. The check is not a lock, so do not start both scripts simultaneously.
+In each run, wait for the guest to boot and compare the **Human Input (F4)**
+and **Keyboard and Mouse Input (F5)** controls and their behavior.
+
+The original launcher checks the installed EXE and WMI hashes above. The
+patched launcher checks for modified copies and the network helper, but this
+is not a substitute for running both regressions. Errors are displayed in the
+terminal, and double-clicked launchers pause on failure.
+
+Before XDE starts, the shared launcher checks that the named VM is off and that
+the selected VHD can be opened for **exclusive read/write access**, matching
+XDE's disk-opening requirement. A shared read/write probe can succeed even when
+another reader would prevent XDE from opening the disk.
+
+For sharing/lock violations, the launcher reports that it is waiting and retries
+for up to **60 seconds**, then fails explicitly without starting XDE if the disk
+is still busy. Direct script callers can set `-VhdAccessTimeoutSeconds` from
+0 (fail immediately) to 300. Permission and other I/O errors are not retried.
+
+On the investigated host, a failed-restart file-I/O trace showed PolicyPak's
+`PPExtensionService.exe` reading `Flash.vhd` while XDE's exclusive opens failed
+with `STATUS_SHARING_VIOLATION` (`0xC0000043`). This explains how diagnostics could
+show **VM Off** and writable VHD while launch still failed. Let legitimate
+security scans finish; do not terminate protection services or disable security
+policies. If contention persists, ask the device administrator to investigate.
+The preflight is a point-in-time check, not a reservation: another process can
+still open the disk after it passes.
+
+Close XDE normally and wait for the VM to stop before switching modes. Do not
+delete or rename the VHD to work around an active lock.
+
+For non-default locations, invoke the shared script with Windows PowerShell 5.1:
+
+```powershell
+& $windowsPowerShell -NoProfile -File (Join-Path $repo 'scripts\Start-Xde.ps1') `
+    -Mode Patched -PatchedDirectory $emulator -ImagePath 'C:\path\to\Flash.vhd'
+```
+
+Use `-Mode Original -OriginalDirectory 'C:\path\to\installed XDE'` for an
+installation elsewhere. Both modes use the same image path and these XDE
+arguments (shown here for a manual patched launch):
 
 ```powershell
 & (Join-Path $emulator 'XDE.exe') `
@@ -185,6 +400,13 @@ IP or cached ARP entry is current. Device Portal on the tested image uses
 `http://<guest-ip>/#Apps` on port 80, or HTTPS 443, not port 10080.
 
 ## Live verification and limitations
+
+On the tested host on 2026-11-28, both launchers started the intended XDE
+executable with the same VM and image arguments, and Hyper-V reported the VM
+running. The original guest reached its home screen with both input controls
+disabled; attempting the patched launcher while it was open was rejected.
+The patched VM started after the original was closed, but its guest screen
+and input controls were not rechecked in that run.
 
 The local repaired emulator booted without the recorded cursor crash; both input
 mode buttons became enabled. In **Human Input (F4)**, mouse dragging changed

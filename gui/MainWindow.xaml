@@ -1,0 +1,51 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="HoloLens 1 Emulator Control" Width="860" Height="740"
+        MinWidth="650" MinHeight="540" WindowStartupLocation="CenterScreen">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="HoloLens 1 Emulator Control" FontSize="23" FontWeight="SemiBold"/>
+            <TextBlock Text="Launch one mode at a time. Both modes use the same VM and image."
+                       TextWrapping="Wrap" Margin="0,5,0,12"/>
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="145"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Label Target="{Binding ElementName=OriginalDirectory}" Content="_Original XDE folder:"/>
+            <TextBox x:Name="OriginalDirectory" Grid.Column="1" Margin="0,2,0,4" Padding="4"/>
+            <Label Grid.Row="1" Target="{Binding ElementName=PatchedDirectory}" Content="_Patched XDE folder:"/>
+            <TextBox x:Name="PatchedDirectory" Grid.Row="1" Grid.Column="1" Margin="0,2,0,4" Padding="4"/>
+            <Label Grid.Row="2" Target="{Binding ElementName=ImagePath}" Content="_Image VHD:"/>
+            <TextBox x:Name="ImagePath" Grid.Row="2" Grid.Column="1" Margin="0,2,0,4" Padding="4"/>
+        </Grid>
+        <WrapPanel Grid.Row="2" Margin="0,10,0,8">
+            <Button x:Name="LaunchOriginal" Content="Launch original" Padding="14,7" Margin="0,0,8,4"/>
+            <Button x:Name="LaunchPatched" Content="Launch patched" Padding="14,7" Margin="0,0,8,4"/>
+            <Button x:Name="RefreshStatus" Content="Refresh diagnostics" Padding="14,7" Margin="0,0,8,4"/>
+        </WrapPanel>
+        <GroupBox Grid.Row="3" Header="Debug variables and status" Margin="0,0,0,8">
+            <TextBox x:Name="Diagnostics" IsReadOnly="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                     FontFamily="Consolas" Padding="8" AcceptsReturn="True"/>
+        </GroupBox>
+        <GroupBox Grid.Row="4" Header="Launch log">
+            <TextBox x:Name="Log" IsReadOnly="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                     FontFamily="Consolas" Padding="8" AcceptsReturn="True"/>
+        </GroupBox>
+    </Grid>
+</Window>

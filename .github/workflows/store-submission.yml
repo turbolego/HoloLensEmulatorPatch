@@ -1,0 +1,140 @@
+name: Store Submission
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Store action
+        required: true
+        default: package-only
+        type: choice
+        options:
+          - package-only
+          - submit
+      version:
+        description: 'Store package version (Major.Minor.Build.0; higher than the current Store version)'
+        required: true
+        default: '1.0.0.0'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: microsoft-store-submission
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    env:
+      STORE_IDENTITY_NAME: Turbolego.HoloLensEmulatorPatch
+      STORE_PUBLISHER: CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75
+      STORE_PUBLISHER_DISPLAY_NAME: Turbolego
+      STORE_DISPLAY_NAME: HoloLensEmulatorPatch
+      PACKAGE_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Store package configuration
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('STORE_IDENTITY_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_DISPLAY_NAME', 'STORE_DISPLAY_NAME')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Configure the repository Actions variable $name before running this workflow."
+            }
+          }
+          if ($env:STORE_IDENTITY_NAME -eq 'HoloLensEmulatorControl.LocalDraft' -or
+              $env:STORE_PUBLISHER -eq 'CN=HoloLensEmulatorPatchLocalDraft') {
+            throw 'Use the actual reserved Partner Center product identity, not the local draft.'
+          }
+          if ($env:PACKAGE_VERSION -notmatch '^\d+\.\d+\.\d+\.0$') {
+            throw 'Store package versions must use Major.Minor.Build.0.'
+          }
+          $version = [version]$env:PACKAGE_VERSION
+          if ($version.Major -eq 0 -or $version.Major -gt 65535 -or
+              $version.Minor -gt 65535 -or $version.Build -gt 65535) {
+            throw 'Use a nonzero major version and version components no larger than 65535.'
+          }
+
+      - name: Build Store MSIX
+        run: |
+          .\scripts\Build-XdeMsix.ps1 -StoreSubmission `
+            -IdentityName $env:STORE_IDENTITY_NAME `
+            -Publisher $env:STORE_PUBLISHER `
+            -PublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
+            -DisplayName $env:STORE_DISPLAY_NAME `
+            -Version $env:PACKAGE_VERSION
+
+      - name: Validate Store MSIX
+        run: |
+          .\scripts\Test-XdeMsix.ps1 `
+            -PackagePath (Join-Path $env:GITHUB_WORKSPACE 'artifacts\store-package\HoloLensEmulatorControl.msix') `
+            -ExpectedIdentityName $env:STORE_IDENTITY_NAME `
+            -ExpectedPublisher $env:STORE_PUBLISHER `
+            -ExpectedPublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
+            -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
+            -ExpectedVersion $env:PACKAGE_VERSION
+
+      - name: Run GUI and launcher regressions
+        run: |
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeGui.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'GUI regression failed.' }
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeLauncher.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher regression failed.' }
+
+      - name: Upload Store MSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-msix-${{ inputs.version }}
+          path: artifacts/store-package/HoloLensEmulatorControl.msix
+          if-no-files-found: error
+          retention-days: 30
+
+  submit:
+    needs: package
+    if: inputs.action == 'submit' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    environment: microsoft-store
+    steps:
+      - name: Download validated Store MSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: store-msix-${{ inputs.version }}
+          path: store-package
+
+      - name: Configure Microsoft Store CLI
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Authenticate and publish
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
+          PRODUCT_ID: 9MWST2VC7S2S
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('TENANT_ID', 'SELLER_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'PRODUCT_ID')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Configure the microsoft-store environment secret for $name."
+            }
+          }
+          try {
+            msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID `
+              --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
+            if ($LASTEXITCODE -ne 0) { throw 'Microsoft Store authentication failed.' }
+            msstore publish (Join-Path $env:GITHUB_WORKSPACE 'store-package\HoloLensEmulatorControl.msix') `
+              -id $env:PRODUCT_ID --uploadTimeout 300
+            if ($LASTEXITCODE -ne 0) { throw 'Microsoft Store submission failed.' }
+          } finally {
+            msstore reconfigure --reset
+            if ($LASTEXITCODE -ne 0) { throw 'Microsoft Store credential cleanup failed.' }
+          }

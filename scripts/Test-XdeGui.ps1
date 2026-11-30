@@ -3,6 +3,9 @@ Set-StrictMode -Version Latest
 if ($PSVersionTable.PSEdition -ne 'Desktop') {
     throw 'Run this test with Windows PowerShell 5.1.'
 }
+if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
+    throw 'Run this test with the -STA switch.'
+}
 
 $repo = Split-Path -Parent $PSScriptRoot
 $executable = Join-Path $repo 'artifacts\HoloLensEmulatorGui.exe'
@@ -65,6 +68,95 @@ if ($describeFile.Invoke($null, @('C:\bad"folder', 'XDE.exe')) -notlike 'invalid
     throw 'Diagnostics did not report an invalid folder path.'
 }
 Write-Host 'PASS: GUI argument quoting, path validation and invalid-path diagnostics.'
+
+$skillFixture = Join-Path ([IO.Path]::GetTempPath()) ('xde gui skill ' + [guid]::NewGuid().ToString('N'))
+$fixtureRepo = Join-Path $skillFixture 'checkout'
+$fixtureScripts = Join-Path $fixtureRepo 'scripts'
+$fixtureSource = Join-Path $fixtureRepo '.github\skills\hololens-1-emulator'
+$fixtureDestination = Join-Path $skillFixture 'personal skill'
+try {
+    New-Item -ItemType Directory -Path $fixtureScripts,$fixtureSource -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repo 'scripts\Install-CopilotSkill.ps1') -Destination $fixtureScripts
+    Copy-Item -LiteralPath (Join-Path $repo 'scripts\XdeCli.ps1') -Destination $fixtureScripts
+    Copy-Item -LiteralPath (Join-Path $repo '.github\skills\hololens-1-emulator\SKILL.md') -Destination $fixtureSource
+    $describeSkill = $type.GetMethod('DescribeSkillStatus', $flags)
+    if ($describeSkill.Invoke($null, @([string]$fixtureRepo, [string]$fixtureDestination)) -notlike 'Not installed*') {
+        throw 'Missing skill was not reported.'
+    }
+
+    Add-Type -AssemblyName PresentationFramework
+    $xaml = $assembly.GetManifestResourceStream('MainWindow.xaml')
+    try { $window = [Windows.Markup.XamlReader]::Load($xaml) } finally { $xaml.Dispose() }
+    $repositoryInput = $window.FindName('SkillRepository')
+    $repositoryRow = [Windows.Controls.Grid]::GetRow($repositoryInput)
+    if ($repositoryRow -ge $repositoryInput.Parent.RowDefinitions.Count -or
+        $repositoryRow -eq [Windows.Controls.Grid]::GetRow($window.FindName('ImagePath'))) {
+        throw 'Skill repository field does not have its own grid row.'
+    }
+    $constructor = $type.GetConstructor([Reflection.BindingFlags]'Instance, NonPublic',
+        $null, [Type[]]@([Windows.Window]), $null)
+    $control = $constructor.Invoke(@($window))
+    $field = $type.GetField('skillDirectory', [Reflection.BindingFlags]'Instance, NonPublic')
+    $field.SetValue($control, $fixtureDestination)
+    $window.FindName('SkillRepository').Text = $fixtureRepo
+    $button = $window.FindName('InstallSkill')
+    if ($window.FindName('SkillStatus').Text -notlike '*Not installed*') {
+        throw 'GUI did not display the initial skill status.'
+    }
+    $button.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Button]::ClickEvent)))
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $button.IsEnabled -and $timer.Elapsed.TotalSeconds -lt 30) {
+        $frame = New-Object Windows.Threading.DispatcherFrame
+        $null = $window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background,
+            [Action]{ $frame.Continue = $false })
+        [Windows.Threading.Dispatcher]::PushFrame($frame)
+        Start-Sleep -Milliseconds 50
+    }
+    if (-not $button.IsEnabled) { throw 'GUI skill installation timed out.' }
+    if ($window.FindName('SkillStatus').Text -notlike '*Installed and up to date*' -or
+        $window.FindName('Log').Text -notlike '*installer exit code: 0*' -or
+        (Get-Content -LiteralPath (Join-Path $fixtureDestination 'patch-root.txt') -Raw).Trim() -ne $fixtureRepo) {
+        throw 'GUI skill install did not produce the expected files and status.'
+    }
+    if ($describeSkill.Invoke($null, @('C:\different checkout', [string]$fixtureDestination)) -notlike '*different repository*') {
+        throw 'Skill status missed a different configured checkout.'
+    }
+    Add-Content -LiteralPath (Join-Path $fixtureSource 'SKILL.md') -Value 'Update fixture'
+    if ($describeSkill.Invoke($null, @([string]$fixtureRepo, [string]$fixtureDestination)) -notlike '*update available*') {
+        throw 'Skill status missed an updated skill source.'
+    }
+    Remove-Item -LiteralPath (Join-Path $fixtureRepo 'scripts\XdeCli.ps1')
+    if ($describeSkill.Invoke($null, @([string]$fixtureRepo, [string]$fixtureDestination)) -notlike '*CLI is missing*') {
+        throw 'Skill status missed a missing configured CLI.'
+    }
+    Remove-Item -LiteralPath (Join-Path $fixtureDestination 'SKILL.md')
+    if ($describeSkill.Invoke($null, @([string]$fixtureRepo, [string]$fixtureDestination)) -notlike 'Incomplete*') {
+        throw 'Skill status missed an incomplete installation.'
+    }
+    $button.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Button]::ClickEvent)))
+    if ($window.FindName('Log').Text -notlike '*Skill CLI not found*' -or -not $button.IsEnabled) {
+        throw 'GUI did not report a missing CLI without starting installation.'
+    }
+    Write-Host 'PASS: GUI skill button, installed files, and missing, stale, different and incomplete status.'
+} finally {
+    foreach ($path in @(
+        (Join-Path $fixtureDestination 'SKILL.md'),
+        (Join-Path $fixtureDestination 'patch-root.txt'),
+        (Join-Path $fixtureSource 'SKILL.md'),
+        (Join-Path $fixtureScripts 'Install-CopilotSkill.ps1'),
+        (Join-Path $fixtureScripts 'XdeCli.ps1')
+    )) {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+    }
+    foreach ($path in @(
+        $fixtureDestination, $fixtureSource,
+        (Join-Path $fixtureRepo '.github\skills'),
+        (Join-Path $fixtureRepo '.github'),
+        $fixtureScripts, $fixtureRepo, $skillFixture
+    )) {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+    }
+}
 
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('xde-gui-helper-' + [guid]::NewGuid().ToString('N'))
 try {

@@ -1,6 +1,6 @@
 # Privacy Policy for HoloLensEmulatorPatch
 
-Last updated: November 29, 2026
+Last updated: November 30, 2026
 
 HoloLensEmulatorPatch is published by Turbolego. This policy describes the
 HoloLensEmulatorPatch control panel and its compatibility helper. Microsoft
@@ -15,6 +15,11 @@ the app is running as an administrator, the emulator VM state, and XDE process
 identifiers and executable paths. Paths may contain your Windows username.
 The launcher also checks the emulator files and image, and records launch
 messages and errors.
+
+If you choose to install the Copilot skill, the control panel checks the skill
+files and stores the selected patch repository path in your user profile. The
+path may contain your Windows username. The skill files and path remain on your
+device until you remove them; uninstalling the app may not remove them.
 
 The compatibility helper inspects host network adapter information, including
 MAC addresses, IPv4 addresses, and subnet masks, to identify the emulator's
@@ -42,10 +47,10 @@ require an account. If you choose to contact Turbolego or share logs, the
 information you provide is used to respond to your request; do not include
 information you do not want to share.
 
-Windows, Microsoft Store, the HoloLens Emulator, and apps or services you use
-within it may handle information or connect to networks independently of this
-app. Their own privacy terms apply. For Microsoft products and services, see the
-[Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
+Windows, Microsoft Store, GitHub Copilot, the HoloLens Emulator, and apps or
+services you use within it may handle information or connect to networks
+independently of this app. Their own privacy terms apply. For Microsoft products
+and services, see the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
 
 ## Contact and changes
 

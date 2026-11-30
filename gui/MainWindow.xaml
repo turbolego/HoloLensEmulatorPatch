@@ -7,6 +7,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
@@ -24,6 +25,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Label Target="{Binding ElementName=OriginalDirectory}" Content="_Original XDE folder:"/>
             <TextBox x:Name="OriginalDirectory" Grid.Column="1" Margin="0,2,0,4" Padding="4"/>
@@ -31,18 +33,23 @@
             <TextBox x:Name="PatchedDirectory" Grid.Row="1" Grid.Column="1" Margin="0,2,0,4" Padding="4"/>
             <Label Grid.Row="2" Target="{Binding ElementName=ImagePath}" Content="_Image VHD:"/>
             <TextBox x:Name="ImagePath" Grid.Row="2" Grid.Column="1" Margin="0,2,0,4" Padding="4"/>
+            <Label Grid.Row="3" Target="{Binding ElementName=SkillRepository}" Content="_Skill repository:"/>
+            <TextBox x:Name="SkillRepository" Grid.Row="3" Grid.Column="1" Margin="0,2,0,4" Padding="4"
+                     ToolTip="Absolute path to the HoloLensEmulatorPatch checkout containing the skill and CLI."/>
         </Grid>
         <WrapPanel Grid.Row="2" Margin="0,10,0,8">
             <Button x:Name="LaunchOriginal" Content="Launch original" Padding="14,7" Margin="0,0,8,4"/>
             <Button x:Name="LaunchPatched" Content="Launch patched" Padding="14,7" Margin="0,0,8,4"/>
             <Button x:Name="RefreshStatus" Content="Refresh diagnostics" Padding="14,7" Margin="0,0,8,4"/>
+            <Button x:Name="InstallSkill" Content="Install Copilot skill" Padding="14,7" Margin="0,0,8,4"/>
         </WrapPanel>
-        <GroupBox Grid.Row="3" Header="Debug variables and status" Margin="0,0,0,8">
+        <TextBlock x:Name="SkillStatus" Grid.Row="3" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <GroupBox Grid.Row="4" Header="Debug variables and status" Margin="0,0,0,8">
             <TextBox x:Name="Diagnostics" IsReadOnly="True" TextWrapping="Wrap"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      FontFamily="Consolas" Padding="8" AcceptsReturn="True"/>
         </GroupBox>
-        <GroupBox Grid.Row="4" Header="Launch log">
+        <GroupBox Grid.Row="5" Header="Activity log">
             <TextBox x:Name="Log" IsReadOnly="True" TextWrapping="Wrap"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      FontFamily="Consolas" Padding="8" AcceptsReturn="True"/>

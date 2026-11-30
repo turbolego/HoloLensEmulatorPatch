@@ -14,7 +14,7 @@ on:
       version:
         description: 'Store package version (Major.Minor.Build.0; higher than the current Store version)'
         required: true
-        default: '1.0.0.0'
+        default: '1.0.4.0'
         type: string
 
 permissions:
@@ -81,12 +81,14 @@ jobs:
             -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
             -ExpectedVersion $env:PACKAGE_VERSION
 
-      - name: Run GUI and launcher regressions
+      - name: Run GUI, launcher, and CLI regressions
         run: |
-          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeGui.ps1
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -File .\scripts\Test-XdeGui.ps1
           if ($LASTEXITCODE -ne 0) { throw 'GUI regression failed.' }
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeLauncher.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Launcher regression failed.' }
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeCli.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'CLI regression failed.' }
 
       - name: Upload Store MSIX
         uses: actions/upload-artifact@v4

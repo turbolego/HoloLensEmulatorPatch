@@ -169,13 +169,25 @@ if ($LASTEXITCODE -ne 0) { throw 'Control panel build failed.' }
 Run `artifacts\HoloLensEmulatorGui.exe` as administrator. Edit the original
 folder, patched folder, or VHD path if necessary, then choose **Launch original**
 or **Launch patched**. **Refresh diagnostics** shows the current paths, file
-availability, administrator status and running XDE processes. The launch log
+availability, administrator status and running XDE processes. The activity log
 shows the launcher output and errors; a successful launcher exit does not prove
 the guest or simulation input is working.
 
+The **Install Copilot skill** button installs the personal skill for the Windows
+account running the GUI. Set **Skill repository** to an absolute path to this
+checkout, containing the installer, CLI and skill source. A standalone build
+defaults to its checkout; an MSIX build uses the previously installed skill's
+checkout if available, otherwise enter one. The checkout must remain available
+after installation. Existing skill files are replaced only after confirmation.
+The displayed skill status distinguishes current, missing, incomplete, outdated,
+or differently configured installations; use **Refresh diagnostics** to detect
+external changes. The activity log shows installer output and errors. Start a
+new Copilot session to use the skill; installing it does not itself configure
+Visual Studio's deployment target or start the emulator.
+
 Diagnostics do not open the VHD: a disk-access probe during XDE startup can
-compete with XDE's exclusive access. Launch and refresh buttons are disabled
-while the helper performs preflight checks.
+compete with XDE's exclusive access. Launch, install and refresh buttons are
+disabled while a launch or installation is in progress.
 
 The GUI sends only the selected original/patched directory to the elevated
 helper. The helper forwards that directory to the guarded launcher and writes
@@ -183,14 +195,16 @@ its output to `%LOCALAPPDATA%\Microsoft\HoloLensEmulatorPatch\Logs`. If no log
 is created, the GUI reports that the helper failed before producing a log.
 
 The compiled WPF executable normally lives in `artifacts` and uses the bundled
-Windows PowerShell 5.1 launch scripts. The repository also includes an MSIX
-packaging workflow below. No emulator binaries, VM images, or installer are
-included in either build.
+Windows PowerShell 5.1 launch scripts. The skill installer and CLI are used from
+the separately available checkout; they are not included in the MSIX. The
+repository also includes an MSIX packaging workflow below. No emulator binaries,
+VM images, or Microsoft emulator installer are included in either build.
 
-To check GUI argument quoting and path validation without starting XDE:
+To check GUI argument quoting, path validation and skill installation without
+starting XDE or modifying the real personal skill:
 
 ```powershell
-& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA `
     -File .\scripts\Test-XdeGui.ps1
 if ($LASTEXITCODE -ne 0) { throw 'Control panel regression failed.' }
 ```
@@ -227,8 +241,8 @@ The reserved **HoloLensEmulatorPatch** product uses:
 Store listing: [HoloLensEmulatorPatch](https://apps.microsoft.com/detail/9MWST2VC7S2S).
 The Store product ID is not the MSA app ID or an Entra client ID.
 
-To create the Store-identity package, run the following and increment the
-four-part version for later submissions:
+To create the Store-identity package, run the following. Choose a version higher
+than the latest version in Partner Center before submitting:
 
 ```powershell
 & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
@@ -236,11 +250,13 @@ four-part version for later submissions:
     -IdentityName 'Turbolego.HoloLensEmulatorPatch' `
     -Publisher 'CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75' `
     -PublisherDisplayName 'Turbolego' `
-    -DisplayName 'HoloLensEmulatorPatch' -Version '1.0.0.0'
+    -DisplayName 'HoloLensEmulatorPatch' -Version '1.0.4.0'
 if ($LASTEXITCODE -ne 0) { throw 'Store-identity MSIX build failed.' }
 ```
 
-This writes `artifacts\store-package\HoloLensEmulatorControl.msix`. Store
+This writes the unsigned `artifacts\store-package\HoloLensEmulatorControl.msix`
+(version `1.0.4.0` in this example) and rebuilds the GUI executable. Build
+artifacts are ignored by Git and are not included in a source push. Store
 distribution signing is performed by Microsoft during submission; no signing
 key or certificate is embedded in this repository. A private draft identity
 must never be submitted as a substitute for Partner Center identity. A Store
@@ -251,12 +267,12 @@ capability and the app launches an elevated, fixed PowerShell helper when
 needed; explain this use in the submission and expect certification review.
 
 The [privacy policy](PRIVACY.md) describes the control panel's local
-diagnostics and compatibility helper. Publish it at a publicly accessible URL
-before entering that URL in Partner Center; a link to a private repository is
-not accessible to Store customers. Alternatively, Microsoft documents an
-option to provide policy text directly in Partner Center. Review the policy
-against the released app and applicable legal requirements before submitting.
-The Store workflow does not publish or set the privacy policy.
+diagnostics and compatibility helper. Enter its public GitHub Pages URL in
+Partner Center:
+[https://turbolego.github.io/HoloLensEmulatorPatch/PRIVACY.html](https://turbolego.github.io/HoloLensEmulatorPatch/PRIVACY.html).
+GitHub Pages publishes from the root of `main`; the Store workflow does not set
+the URL. Review the policy against the released app and applicable legal
+requirements before submitting.
 
 The app remains a host-side emulator control panel. It does not contain or
 install Microsoft's emulator, Hyper-V, VM disks, or the compatibility patch
@@ -273,8 +289,8 @@ for current identity, listing, signing, and certification requirements.
 
 Use [Store Submission](.github/workflows/store-submission.yml) under the
 repository's **Actions** tab. It builds and validates the x64 MSIX on
-`windows-2022`, runs the GUI/launcher regressions without starting XDE, and
-uploads the unsigned package as a workflow artifact.
+`windows-2022`, runs the GUI, launcher, and CLI regressions without starting XDE,
+and uploads the unsigned package as a workflow artifact.
 
 The workflow already contains this product's public package identity, publisher,
 reserved display name, and Store ID `9MWST2VC7S2S`. No repository identity
@@ -300,7 +316,7 @@ submission and listing in Partner Center before using `submit`.
 Choose **`package-only`** (the default) to build without using Store credentials.
 Choose **`submit`** from the default branch to publish the validated artifact
 after environment approval. Submissions from other branches are skipped.
-Provide a version such as `1.0.1.0` higher than the version already in the Store;
+Provide a version such as `1.0.4.0` higher than the version already in the Store;
 the last component must be zero. The workflow neither bumps committed versions
 nor creates GitHub releases, and concurrent runs are serialized rather than
 cancelling an active submission.
@@ -312,6 +328,77 @@ certification and signing; successful CLI submission is not a guarantee that
 the app has been certified or released.
 
 ### Command-line launchers
+
+#### Copilot and cross-project CLI
+
+For Copilot debugging in other local HoloLens projects, use the CLI and the
+personal [hololens-1-emulator skill](.github/skills/hololens-1-emulator/SKILL.md)
+together. The skill is task-specific guidance, not an automatic Visual Studio
+deployment setting. Install it once from this repository with Windows PowerShell
+5.1 (no administrator rights needed):
+
+```powershell
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Install-CopilotSkill.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Skill installation failed.' }
+```
+
+This copies the skill to `%USERPROFILE%\.copilot\skills\hololens-1-emulator`
+and records this checkout's absolute path in `patch-root.txt`. The checkout
+must remain available; rerun the installer with `-Force` to update those two
+files after changing the skill or moving the checkout. The installer refuses
+to replace existing files without `-Force`. Personal skills apply across local
+projects, not remote machines or cloud agents. See
+[GitHub's agent skill documentation](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills).
+
+Start a new Copilot session in a HoloLens project and use, for example:
+
+> Use the hololens-1-emulator skill to debug this project on the patched
+> HoloLens 1 emulator. Verify the running XDE path before deploying.
+
+Copilot can select the skill when relevant; the prompt makes the intent
+explicit. In VS Code, **Chat: Open Customizations** can show available skills.
+The skill does not pre-approve terminal commands, bypass elevation, or override
+Copilot's normal permissions. It also documents HoloLens 1 navigation, gestures
+and switching between simulation and typing input; these are emulator-window
+controls, not CLI commands.
+
+The same CLI works without Copilot from any project directory:
+
+```powershell
+$patchRoot = (Get-Content -LiteralPath "$env:USERPROFILE\.copilot\skills\hololens-1-emulator\patch-root.txt" -Raw).Trim()
+$cli = Join-Path $patchRoot 'scripts\XdeCli.ps1'
+$ps51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+& $ps51 -NoProfile -File $cli status
+if ($LASTEXITCODE -ne 0) { throw 'Emulator status failed.' }
+# In an elevated terminal, and only if no XDE is already running:
+& $ps51 -NoProfile -File $cli start
+if ($LASTEXITCODE -ne 0) { throw 'Emulator launch failed.' }
+```
+
+`status` outputs JSON with file existence, administrator status, and running
+XDE process paths. `IsPatched` compares each readable process path with the
+configured patched executable; `null` means the path could not be read. It does
+not verify patch integrity or guest readiness. `start` delegates to the existing
+guarded patched launcher and accepts `-PatchedDirectory`, `-ImagePath`, and
+`-VhdAccessTimeoutSeconds`; `status` accepts the same path overrides.
+For a nondefault directory, use the same override for both commands. The
+launcher requires an elevated terminal and refuses to start while XDE is
+already running. It does not configure project deployment or debugger
+attachment: inspect the project's own instructions, verify that it targets
+the running emulator rather than a physical device, and confirm the process
+path after deployment. A running XDE process alone does not prove a successful
+boot or working simulation input.
+
+The CLI and installer regression does not launch a real emulator:
+
+```powershell
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Test-XdeCli.ps1
+if ($LASTEXITCODE -ne 0) { throw 'CLI regression failed.' }
+```
+
+#### Existing launch shortcuts
 
 Close any existing XDE instance normally and wait for its process to exit.
 Do not run two copies against the same VM/disks. After building and testing the

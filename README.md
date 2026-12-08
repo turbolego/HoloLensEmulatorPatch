@@ -176,8 +176,9 @@ the guest or simulation input is working.
 The **Install Copilot skill** button installs the personal skill for the Windows
 account running the GUI. Set **Skill repository** to an absolute path to this
 checkout, containing the installer, CLI and skill source. A standalone build
-defaults to its checkout; an MSIX build uses the previously installed skill's
-checkout if available, otherwise enter one. The checkout must remain available
+defaults to its checkout; an MSIX build packages the skill installer, CLI and
+skill source and defaults the repository to the installed app directory. The
+checkout must remain available
 after installation. Existing skill files are replaced only after confirmation.
 The displayed skill status distinguishes current, missing, incomplete, outdated,
 or differently configured installations; use **Refresh diagnostics** to detect
@@ -195,10 +196,11 @@ its output to `%LOCALAPPDATA%\Microsoft\HoloLensEmulatorPatch\Logs`. If no log
 is created, the GUI reports that the helper failed before producing a log.
 
 The compiled WPF executable normally lives in `artifacts` and uses the bundled
-Windows PowerShell 5.1 launch scripts. The skill installer and CLI are used from
-the separately available checkout; they are not included in the MSIX. The
-repository also includes an MSIX packaging workflow below. No emulator binaries,
-VM images, or Microsoft emulator installer are included in either build.
+Windows PowerShell 5.1 launch scripts. The MSIX package includes the skill
+installer, CLI and skill source so **Install Copilot skill** works out of the
+box; the repository defaults to the installed app directory. The repository also
+includes an MSIX packaging workflow below. No emulator binaries, VM images, or
+Microsoft emulator installer are included in either build.
 
 To check GUI argument quoting, path validation and skill installation without
 starting XDE or modifying the real personal skill:

@@ -58,6 +58,12 @@ try {
     New-Item -ItemType Directory -Path $scriptDirectory | Out-Null
     Copy-Item -LiteralPath (Join-Path $repo 'scripts\Start-Xde.ps1') -Destination $scriptDirectory
     Copy-Item -LiteralPath (Join-Path $repo 'scripts\Invoke-XdeLaunch.ps1') -Destination $scriptDirectory
+    Copy-Item -LiteralPath (Join-Path $repo 'scripts\Install-CopilotSkill.ps1') -Destination $scriptDirectory
+    Copy-Item -LiteralPath (Join-Path $repo 'scripts\XdeCli.ps1') -Destination $scriptDirectory
+    $skillSourceDirectory = Join-Path $repo '.github\skills\hololens-1-emulator'
+    $stageSkillDirectory = Join-Path $stage '.github\skills\hololens-1-emulator'
+    New-Item -ItemType Directory -Path $stageSkillDirectory | Out-Null
+    Copy-Item -LiteralPath (Join-Path $skillSourceDirectory 'SKILL.md') -Destination $stageSkillDirectory
     $assets = Join-Path $stage 'Assets'
     New-Item -ItemType Directory -Path $assets | Out-Null
 

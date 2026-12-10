@@ -98,12 +98,24 @@ jobs:
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeCli.ps1
           if ($LASTEXITCODE -ne 0) { throw 'CLI regression failed.' }
 
-      - name: Upload Store MSIX
-        uses: actions/upload-artifact@v4
+      - name: Create GitHub Release
+        id: create_release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          name: store-msix-${{ steps.version.outputs.next_version }}
-          path: artifacts/store-package/HoloLensEmulatorControl.msix
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: ${{ steps.version.outputs.next_version }}
+          release_name: ${{ steps.version.outputs.next_version }}
+          draft: false
+          prerelease: false
+      - name: Upload MSIX to Release
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: artifacts/store-package/HoloLensEmulatorControl.msix
+          asset_name: HoloLensEmulatorControl.msix
+          asset_content_type: application/octet-stream
 
 

@@ -47,6 +47,7 @@ jobs:
 
       - name: Set PACKAGE_VERSION env
         run: echo "PACKAGE_VERSION=${{ steps.version.outputs.next_version }}" >> $GITHUB_ENV
+      - name: Validate Store package configuration
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($name in @('STORE_IDENTITY_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_DISPLAY_NAME', 'STORE_DISPLAY_NAME')) {
@@ -62,7 +63,7 @@ jobs:
             throw 'Store package versions must use Major.Minor.Build.0.'
           }
           $version = [version]$env:PACKAGE_VERSION
-          if ($version.Major -eq 0 -or $version.Major -gt 65535 -or
+          if ($version.Major -eq 0 -or $version.Major -gt 65535 -
               $version.Minor -gt 65535 -or $version.Build -gt 65535) {
             throw 'Use a nonzero major version and version components no larger than 65535.'
           }

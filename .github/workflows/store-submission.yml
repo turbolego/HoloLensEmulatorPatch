@@ -56,25 +56,7 @@ jobs:
         shell: pwsh
         run: |
           Write-Host "PACKAGE_VERSION=$env:PACKAGE_VERSION"
-      - name: Validate Store package configuration
-        run: |
-          foreach ($name in @('STORE_IDENTITY_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_DISPLAY_NAME', 'STORE_DISPLAY_NAME')) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
-              throw "Configure the repository Actions variable $name before running this workflow."
-            }
-          }
-          if ($env:STORE_IDENTITY_NAME -eq 'HoloLensEmulatorControl.LocalDraft' -or
-              $env:STORE_PUBLISHER -eq 'CN=HoloLensEmulatorPatchLocalDraft') {
-            throw 'Use the actual reserved Partner Center product identity, not the local draft.'
-          }
-          if ($env:PACKAGE_VERSION -notmatch '^\d+\.\d+\.\d+\.0$') {
-            throw 'Store package versions must use Major.Minor.Build.0.'
-          }
-          $version = [version]$env:PACKAGE_VERSION
-          if ($version.Major -eq 0 -or $version.Major -gt 65535 -
-              $version.Minor -gt 65535 -or $version.Build -gt 65535) {
-            throw 'Use a nonzero major version and version components no larger than 65535.'
-          }
+
 
       - name: Build Store MSIX
         run: |

@@ -30,7 +30,8 @@ jobs:
       - name: Determine next minor version
         id: version
         run: |
-          latest=$(gh api repos/${{ github.repository }}/releases --jq '.[].tag_name' | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          # Get latest tag matching semantic version
+          latest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
           if [ -z "$latest" ]; then
             major=0
             minor=1

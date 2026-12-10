@@ -52,8 +52,10 @@ internal sealed class EmulatorControl
             : Path.GetFullPath(Path.Combine(applicationDirectory, ".."));
         launcher = Path.Combine(repositoryRoot, "scripts", "Start-Xde.ps1");
         elevatedLauncher = Path.Combine(repositoryRoot, "scripts", "Invoke-XdeLaunch.ps1");
-        powerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        // Determine PowerShell executable: prefer Windows PowerShell if present, otherwise fall back to PowerShell Core (pwsh).
+        string windowsPowerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        powerShell = File.Exists(windowsPowerShell) ? windowsPowerShell : "pwsh";
         skillDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".copilot", "skills", "hololens-1-emulator");
         string kits = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
@@ -209,40 +211,27 @@ internal sealed class EmulatorControl
 
         SetControlsEnabled(false);
         AppendLog("Installing Copilot skill from " + root + ".");
-        Task.Factory.StartNew(delegate
+        string result;
+        try
         {
-            string result;
-            try
-            {
-                ProcessStartInfo info = new ProcessStartInfo(powerShell,
-                    "-NoProfile -NonInteractive -File " + QuoteArgument(installer)
-                    + " -DestinationDirectory " + QuoteArgument(skillDirectory) + (replace ? " -Force" : ""));
-                info.WorkingDirectory = root;
-                info.UseShellExecute = false;
-                info.CreateNoWindow = true;
-                info.RedirectStandardOutput = true;
-                info.RedirectStandardError = true;
-                using (Process process = Process.Start(info))
-                {
-                    Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-                    Task<string> stderr = process.StandardError.ReadToEndAsync();
-                    process.WaitForExit();
-                    result = "Copilot skill installer exit code: " + process.ExitCode;
-                    if (!String.IsNullOrWhiteSpace(stdout.Result)) result += Environment.NewLine + stdout.Result.TrimEnd();
-                    if (!String.IsNullOrWhiteSpace(stderr.Result)) result += Environment.NewLine + stderr.Result.TrimEnd();
-                }
-            }
-            catch (Exception error)
-            {
-                result = "Copilot skill installation failed: " + error;
-            }
-            window.Dispatcher.BeginInvoke(new Action(delegate
-            {
-                AppendLog(result);
-                SetControlsEnabled(true);
-                RefreshDiagnostics();
-            }));
-        });
+            // Ensure destination directory exists
+            Directory.CreateDirectory(skillDirectory);
+            // Copy SKILL.md
+            string sourceSkill = Path.Combine(root, ".github", "skills", "hololens-1-emulator", "SKILL.md");
+            string destSkill = Path.Combine(skillDirectory, "SKILL.md");
+            File.Copy(sourceSkill, destSkill, true);
+            // Write patch-root.txt
+            string configPath = Path.Combine(skillDirectory, "patch-root.txt");
+            File.WriteAllText(configPath, root);
+            result = "Copilot skill installed successfully.";
+        }
+        catch (Exception error)
+        {
+            result = "Copilot skill installation failed: " + error.Message;
+        }
+        AppendLog(result);
+        SetControlsEnabled(true);
+        RefreshDiagnostics();
     }
 
     private void SetControlsEnabled(bool enabled)

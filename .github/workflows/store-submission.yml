@@ -25,7 +25,6 @@ jobs:
       STORE_PUBLISHER: CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75
       STORE_PUBLISHER_DISPLAY_NAME: Turbolego
       STORE_DISPLAY_NAME: HoloLensEmulatorPatch
-      PACKAGE_VERSION: ${{ steps.version.outputs.next_version }}
     steps:
       - name: Determine next minor version
         id: version
@@ -46,7 +45,8 @@ jobs:
           echo "Next version: $next_version"
           echo "::set-output name=next_version::$next_version"
 
-      - name: Validate Store package configuration
+      - name: Set PACKAGE_VERSION env
+        run: echo "PACKAGE_VERSION=${{ steps.version.outputs.next_version }}" >> $GITHUB_ENV
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($name in @('STORE_IDENTITY_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_DISPLAY_NAME', 'STORE_DISPLAY_NAME')) {
@@ -74,7 +74,7 @@ jobs:
             -Publisher $env:STORE_PUBLISHER `
             -PublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
             -DisplayName $env:STORE_DISPLAY_NAME `
-            -Version $env:PACKAGE_VERSION
+            -Version ${{ steps.version.outputs.next_version }}
 
       - name: Validate Store MSIX
         run: |
@@ -84,7 +84,7 @@ jobs:
             -ExpectedPublisher $env:STORE_PUBLISHER `
             -ExpectedPublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
             -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
-            -ExpectedVersion $env:PACKAGE_VERSION
+            -ExpectedVersion ${{ steps.version.outputs.next_version }}
 
       - name: Run GUI, launcher, and CLI regressions
         run: |

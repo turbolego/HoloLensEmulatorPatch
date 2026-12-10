@@ -114,7 +114,7 @@ try {
     }
     if (-not $button.IsEnabled) { throw 'GUI skill installation timed out.' }
     if ($window.FindName('SkillStatus').Text -notlike '*Installed and up to date*' -or
-        $window.FindName('Log').Text -notlike '*installer exit code: 0*' -or
+        $window.FindName('Log').Text -notlike '*Copilot skill installed successfully*' -or
         (Get-Content -LiteralPath (Join-Path $fixtureDestination 'patch-root.txt') -Raw).Trim() -ne $fixtureRepo) {
         throw 'GUI skill install did not produce the expected files and status.'
     }

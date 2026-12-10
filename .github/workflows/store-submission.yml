@@ -48,7 +48,9 @@ jobs:
           echo "::set-output name=next_version::$next_version"
 
       - name: Set PACKAGE_VERSION env
-        run: echo "PACKAGE_VERSION=${{ steps.version.outputs.next_version }}" >> $GITHUB_ENV
+        run: |
+          version="${{ steps.version.outputs.next_version }}"
+          echo "PACKAGE_VERSION=${version#v}" >> $GITHUB_ENV
       - name: Validate Store package configuration
         run: |
           $ErrorActionPreference = 'Stop'

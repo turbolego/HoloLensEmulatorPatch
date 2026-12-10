@@ -26,6 +26,7 @@ jobs:
       STORE_PUBLISHER_DISPLAY_NAME: Turbolego
       STORE_DISPLAY_NAME: HoloLensEmulatorPatch
     steps:
+      - uses: actions/checkout@v4
       - name: Determine next minor version
         id: version
         shell: bash

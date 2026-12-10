@@ -43,7 +43,7 @@ jobs:
             minor=$((minor + 1))
             patch=0
           fi
-          next_version="v${major}.${minor}.${patch}"
+          next_version="v${major}.${minor}.${patch}.0"
           echo "Next version: $next_version"
           echo "::set-output name=next_version::$next_version"
 

@@ -28,6 +28,7 @@ jobs:
     steps:
       - name: Determine next minor version
         id: version
+        shell: bash
         run: |
           # Get latest tag matching semantic version
           latest=$(git tag -l 'v*' --sort=-v:refname | head -n1)

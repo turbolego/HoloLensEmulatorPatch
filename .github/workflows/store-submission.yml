@@ -7,7 +7,7 @@ on:
 
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: microsoft-store-submission
@@ -31,8 +31,9 @@ jobs:
         id: version
         shell: bash
         run: |
-          # Get latest tag matching semantic version
-          latest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
+          # Use the newest GitHub Release as the source of truth for the current version
+          latest=$(curl -sL -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${{ github.repository }}/releases/latest | jq -r '.tag_name // empty')
           if [ -z "$latest" ]; then
             major=1
             minor=0
@@ -45,7 +46,7 @@ jobs:
           fi
           next_version="v${major}.${minor}.${patch}.0"
           echo "Next version: $next_version"
-          echo "::set-output name=next_version::$next_version"
+          echo "next_version=$next_version" >> "$GITHUB_OUTPUT"
 
       - name: Set PACKAGE_VERSION env
         shell: bash
@@ -75,7 +76,7 @@ jobs:
             -ExpectedPublisher $env:STORE_PUBLISHER `
             -ExpectedPublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
             -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
-            -ExpectedVersion ${{ steps.version.outputs.next_version }}
+            -ExpectedVersion ${{ env.PACKAGE_VERSION }}
 
       - name: Run GUI, launcher, and CLI regressions
         run: |
@@ -88,22 +89,16 @@ jobs:
 
       - name: Create GitHub Release
         id: create_release
-        uses: actions/create-release@v1
+        uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ steps.version.outputs.next_version }}
-          release_name: ${{ steps.version.outputs.next_version }}
+          name: ${{ steps.version.outputs.next_version }}
           draft: false
           prerelease: false
-      - name: Upload MSIX to Release
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: artifacts/store-package/HoloLensEmulatorControl.msix
-          asset_name: HoloLensEmulatorControl.msix
-          asset_content_type: application/octet-stream
+          generate_release_notes: false
+          files: |
+            artifacts/store-package/HoloLensEmulatorControl.msix
 
 

@@ -83,7 +83,7 @@ jobs:
             -Publisher $env:STORE_PUBLISHER `
             -PublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
             -DisplayName $env:STORE_DISPLAY_NAME `
-            -Version ${{ steps.version.outputs.next_version }}
+            -Version ${{ env.PACKAGE_VERSION }}
 
       - name: Validate Store MSIX
         run: |

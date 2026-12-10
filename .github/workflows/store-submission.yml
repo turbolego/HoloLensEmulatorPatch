@@ -52,7 +52,8 @@ jobs:
         run: |
           version="${{ steps.version.outputs.next_version }}"
           echo "PACKAGE_VERSION=${version#v}" >> $GITHUB_ENV
-      - name: Validate Store package configuration
+      - name: Echo PACKAGE_VERSION for debugging
+        run: echo "PACKAGE_VERSION=$env:PACKAGE_VERSION"
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($name in @('STORE_IDENTITY_NAME', 'STORE_PUBLISHER', 'STORE_PUBLISHER_DISPLAY_NAME', 'STORE_DISPLAY_NAME')) {

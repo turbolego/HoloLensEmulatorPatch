@@ -103,44 +103,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  submit:
-  needs: package
-  runs-on: windows-2022
-  timeout-minutes: 60
-  environment: microsoft-store
-  steps:
-      - name: Download validated Store MSIX
-        uses: actions/download-artifact@v4
-        with:
-          name: store-msix-${{ steps.version.outputs.next_version }}
-          path: store-package
 
-      - name: Configure Microsoft Store CLI
-        uses: microsoft/microsoft-store-apppublisher@v1.4
-
-      - name: Authenticate and publish
-        shell: pwsh
-        env:
-          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
-          SELLER_ID: ${{ secrets.SELLER_ID }}
-          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
-          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
-          PRODUCT_ID: 9MWST2VC7S2S
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($name in @('TENANT_ID', 'SELLER_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'PRODUCT_ID')) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
-              throw "Configure the microsoft-store environment secret for $name."
-            }
-          }
-          try {
-            msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID `
-              --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
-            if ($LASTEXITCODE -ne 0) { throw 'Microsoft Store authentication failed.' }
-            msstore publish (Join-Path $env:GITHUB_WORKSPACE 'store-package\HoloLensEmulatorControl.msix') `
-              -id $env:PRODUCT_ID --uploadTimeout 300
-            if ($LASTEXITCODE -ne 0) { throw 'Microsoft Store submission failed.' }
-          } finally {
-            msstore reconfigure --reset
-            if ($LASTEXITCODE -ne 0) { throw 'Microsoft Store credential cleanup failed.' }
-          }

@@ -48,6 +48,7 @@ jobs:
           echo "::set-output name=next_version::$next_version"
 
       - name: Set PACKAGE_VERSION env
+        shell: bash
         run: |
           version="${{ steps.version.outputs.next_version }}"
           echo "PACKAGE_VERSION=${version#v}" >> $GITHUB_ENV

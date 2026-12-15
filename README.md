@@ -1,5 +1,7 @@
 # HoloLens 1 Emulator Compatibility Patch
 
+[![Get it from Microsoft](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9mwst2vc7s2s?hl=en-GB&gl=NO)
+
 [![GitHub Pages Build](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/pages/pages-build-deployment)
 [![Store Submission](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/store-submission.yml/badge.svg)](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/store-submission.yml)
 

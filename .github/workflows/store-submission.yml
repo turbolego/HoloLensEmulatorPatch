@@ -134,22 +134,22 @@ jobs:
       - name: Reconfigure Store credentials
         shell: pwsh
         env:
-          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          AZURE_AD_CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
+          AZURE_AD_CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
           SELLER_ID: ${{ secrets.SELLER_ID }}
-          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
-          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($name in @('TENANT_ID', 'SELLER_ID', 'CLIENT_ID', 'CLIENT_SECRET')) {
+          foreach ($name in @('AZURE_AD_TENANT_ID', 'AZURE_AD_CLIENT_ID', 'AZURE_AD_CLIENT_SECRET', 'SELLER_ID')) {
             if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
               throw "Required repository secret is missing: $name"
             }
           }
           msstore reconfigure `
-            --tenantId "$env:TENANT_ID" `
+            --tenantId "$env:AZURE_AD_TENANT_ID" `
             --sellerId "$env:SELLER_ID" `
-            --clientId "$env:CLIENT_ID" `
-            --clientSecret "$env:CLIENT_SECRET"
+            --clientId "$env:AZURE_AD_CLIENT_ID" `
+            --clientSecret "$env:AZURE_AD_CLIENT_SECRET"
           if ($LASTEXITCODE -ne 0) { throw "Store CLI credential configuration failed: $LASTEXITCODE" }
 
       - name: Publish package to Microsoft Store

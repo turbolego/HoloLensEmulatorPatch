@@ -166,6 +166,8 @@ Build the control panel with Windows PowerShell 5.1 from the repository root:
 if ($LASTEXITCODE -ne 0) { throw 'Control panel build failed.' }
 ```
 
+The build embeds the HoloLens app artwork as a multi-size executable icon.
+
 Run `artifacts\HoloLensEmulatorGui.exe` as administrator. Edit the original
 folder, patched folder, or VHD path if necessary, then choose **Launch original**
 or **Launch patched**. **Refresh diagnostics** shows the current paths, file
@@ -195,7 +197,10 @@ Visual Studio's deployment target or start the emulator.
 
 Diagnostics do not open the VHD: a disk-access probe during XDE startup can
 compete with XDE's exclusive access. Launch, install and refresh buttons are
-disabled while a launch or installation is in progress.
+disabled while a launch or installation is in progress. A progress indicator
+and live activity-log entries show each launch preflight check. If XDE, the VM,
+or a locked VHD indicates that the previous instance may still be closing, the
+GUI offers retry buttons for either launch mode.
 
 The GUI sends only the selected original/patched directory to the elevated
 helper. The helper forwards that directory to the guarded launcher and writes

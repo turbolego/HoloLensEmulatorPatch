@@ -37,8 +37,52 @@ public static class CommandLineTest
 }
 '@
 $assembly = [Reflection.Assembly]::LoadFrom($executable)
+Add-Type -AssemblyName System.Drawing
+$icon = [Drawing.Icon]::ExtractAssociatedIcon($executable)
+if ($null -eq $icon) { throw 'The GUI executable has no associated application icon.' }
+$iconBitmap = $icon.ToBitmap()
+try {
+    $corner = $iconBitmap.GetPixel(0, 0)
+    if ($corner.R -ne 15 -or $corner.G -ne 27 -or $corner.B -ne 61) {
+        throw 'The GUI executable icon does not contain the supplied app artwork.'
+    }
+} finally {
+    $iconBitmap.Dispose()
+    $icon.Dispose()
+}
+Write-Host 'PASS: executable contains the supplied HoloLens application icon.'
 $type = $assembly.GetType('EmulatorControl', $true)
 $flags = [Reflection.BindingFlags]'Static, NonPublic'
+$shouldOfferRetry = $type.GetMethod('IsPreviousInstanceNotClosed', $flags)
+foreach ($message in @(
+    'XDE is already running.',
+    'Timed out waiting for exclusive VHD access.',
+    'The HoloLens 1 Emulator VM is Running. Stop it and close XDE.'
+)) {
+    if (-not $shouldOfferRetry.Invoke($null, @($message))) {
+        throw "The previous-instance dialog was not selected for: $message"
+    }
+}
+if ($shouldOfferRetry.Invoke($null, @('Required file not found.'))) {
+    throw 'The previous-instance dialog was selected for an unrelated launch error.'
+}
+$readLogDelta = $type.GetMethod('ReadLogDelta', $flags)
+$tailFixture = Join-Path ([IO.Path]::GetTempPath()) ('xde-gui-log-' + [guid]::NewGuid().ToString('N') + '.log')
+try {
+    [IO.File]::WriteAllText($tailFixture, "Preflight step 1`r`nPartial")
+    $readArguments = [object[]]@([string]$tailFixture, [int]0, [bool]$false)
+    if ($readLogDelta.Invoke([object]$null, [object[]]$readArguments) -ne "Preflight step 1`r`n") {
+        throw 'Activity log tailing did not return a complete preflight line.'
+    }
+    [IO.File]::AppendAllText($tailFixture, " line`r`n")
+    $readArguments[2] = $true
+    if ($readLogDelta.Invoke([object]$null, [object[]]$readArguments) -ne "Partial line`r`n") {
+        throw 'Activity log tailing did not retain and complete a partial line.'
+    }
+} finally {
+    if (Test-Path -LiteralPath $tailFixture) { Remove-Item -LiteralPath $tailFixture }
+}
+Write-Host 'PASS: previous-instance detection and incremental activity-log tailing.'
 $quote = $type.GetMethod('QuoteArgument', $flags)
 $fullPath = $type.GetMethod('FullPath', $flags)
 $describeFile = $type.GetMethod('DescribeFile', $flags)
@@ -87,7 +131,7 @@ try {
     Add-Type -AssemblyName PresentationFramework
     $xaml = $assembly.GetManifestResourceStream('MainWindow.xaml')
     try { $window = [Windows.Markup.XamlReader]::Load($xaml) } finally { $xaml.Dispose() }
-    foreach ($name in @('ThemeLight', 'ThemeDark', 'ThemeY2K', 'MusicToggle', 'MarqueeBar')) {
+    foreach ($name in @('ThemeLight', 'ThemeDark', 'ThemeY2K', 'MusicToggle', 'MarqueeBar', 'OperationProgress')) {
         if ($null -eq $window.FindName($name)) { throw "Theme UI control is missing: $name" }
     }
     $application = New-Object Windows.Application
@@ -133,6 +177,16 @@ try {
     $constructor = $type.GetConstructor([Reflection.BindingFlags]'Instance, NonPublic',
         $null, [Type[]]@([Windows.Window]), $null)
     $control = $constructor.Invoke(@($window))
+    $setControlsEnabled = $type.GetMethod('SetControlsEnabled', [Reflection.BindingFlags]'Instance, NonPublic')
+    $progress = $window.FindName('OperationProgress')
+    $setControlsEnabled.Invoke($control, @($false))
+    if ($progress.Visibility -ne [Windows.Visibility]::Visible) {
+        throw 'The activity progress indicator was not shown during work.'
+    }
+    $setControlsEnabled.Invoke($control, @($true))
+    if ($progress.Visibility -ne [Windows.Visibility]::Collapsed) {
+        throw 'The activity progress indicator was not hidden after work.'
+    }
     $field = $type.GetField('skillDirectory', [Reflection.BindingFlags]'Instance, NonPublic')
     $field.SetValue($control, $fixtureDestination)
     $window.FindName('SkillRepository').Text = $fixtureRepo
@@ -233,7 +287,8 @@ Write-Output "PASS: $Mode helper reached launcher."
     }
     @'
 param([string]$Mode, [string]$OriginalDirectory, [string]$PatchedDirectory, [string]$ImagePath)
-Write-Host 'Waiting up to 60 seconds for exclusive VHD access.'
+    Write-Host 'Preflight: checking mocked VHD access.'
+    Start-Sleep -Seconds 2
 throw 'Timed out waiting for exclusive VHD access after 60 seconds.'
 '@ | Set-Content -LiteralPath (Join-Path $fixture 'Start-Xde.ps1')
     $failureLog = Join-Path $fixture 'Patched-failure.log'
@@ -243,12 +298,38 @@ throw 'Timed out waiting for exclusive VHD access after 60 seconds.'
         '-ImagePath', $quote.Invoke($null, @('C:\test image\Flash.vhd')),
         '-LogPath', $quote.Invoke($null, @([string]$failureLog)))
     $failureProcess = Start-Process -FilePath $windowsPowerShell `
-        -ArgumentList ($failureArguments -join ' ') -Wait -PassThru -NoNewWindow
+        -ArgumentList ($failureArguments -join ' ') -PassThru -NoNewWindow
+    $streamWatch = [Diagnostics.Stopwatch]::StartNew()
+    $preflightStreamed = $false
+    while (-not $failureProcess.HasExited -and $streamWatch.Elapsed.TotalSeconds -lt 10) {
+        if ((Test-Path -LiteralPath $failureLog -PathType Leaf) -and
+            (Get-Content -LiteralPath $failureLog -Raw -Encoding UTF8) -like '*Preflight: checking mocked VHD access.*') {
+            $preflightStreamed = $true
+            break
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $preflightStreamed) {
+        $failureProcess.WaitForExit()
+        throw 'The elevation helper did not stream preflight output while the launch was still running.'
+    }
+    if ($failureProcess.HasExited) {
+        throw 'The elevation helper completed before its delayed preflight check.'
+    }
+    $failureProcess.WaitForExit()
+    $failureProcess.Refresh()
     $failureText = Get-Content -LiteralPath $failureLog -Raw -Encoding UTF8
-    if ($failureProcess.ExitCode -ne 1 -or
-        $failureText -notlike '*Timed out waiting for exclusive VHD access after 60 seconds*' -or
+    if ($failureText -notlike '*Timed out waiting for exclusive VHD access after 60 seconds*' -or
         $failureText -match '楔敭') {
-        throw 'The elevated helper did not preserve the readable VHD timeout error.'
+        throw "The elevated helper did not preserve the readable VHD timeout error. Log: $failureText"
+    }
+    $synchronousLog = Join-Path $fixture 'Patched-failure-synchronous.log'
+    $synchronousArguments = @($failureArguments)
+    $synchronousArguments[$synchronousArguments.Count - 1] = $quote.Invoke($null, @([string]$synchronousLog))
+    $synchronousProcess = Start-Process -FilePath $windowsPowerShell `
+        -ArgumentList ($synchronousArguments -join ' ') -Wait -PassThru -NoNewWindow
+    if ($synchronousProcess.ExitCode -ne 1) {
+        throw "The elevation helper returned unexpected failure exit code $($synchronousProcess.ExitCode)."
     }
     Write-Host 'PASS: elevated helper preserves launch errors as readable UTF-8.'
     Write-Host 'PASS: both GUI launch modes reach the launcher with only the selected directory.'

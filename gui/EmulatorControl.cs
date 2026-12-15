@@ -21,6 +21,7 @@ internal sealed class EmulatorControl
     private readonly TextBlock skillStatus;
     private readonly TextBox diagnostics;
     private readonly TextBox log;
+    private readonly ProgressBar operationProgress;
     private readonly Button launchOriginal;
     private readonly Button launchPatched;
     private readonly Button refreshStatus;
@@ -41,6 +42,7 @@ internal sealed class EmulatorControl
         skillStatus = Find<TextBlock>("SkillStatus");
         diagnostics = Find<TextBox>("Diagnostics");
         log = Find<TextBox>("Log");
+        operationProgress = Find<ProgressBar>("OperationProgress");
         launchOriginal = Find<Button>("LaunchOriginal");
         launchPatched = Find<Button>("LaunchPatched");
         refreshStatus = Find<Button>("RefreshStatus");
@@ -97,6 +99,12 @@ internal sealed class EmulatorControl
     {
         log.AppendText("[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + message + Environment.NewLine);
         log.ScrollToEnd();
+    }
+
+    private void AppendLogOutput(string output)
+    {
+        foreach (string line in output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            AppendLog(line);
     }
 
     private void RefreshDiagnostics()
@@ -241,6 +249,7 @@ internal sealed class EmulatorControl
         refreshStatus.IsEnabled = enabled;
         installSkill.IsEnabled = enabled;
         skillRepository.IsEnabled = enabled;
+        operationProgress.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static string FileStatus(string path)
@@ -290,6 +299,101 @@ internal sealed class EmulatorControl
         }
     }
 
+    private static string ReadLogDelta(string path, ref int position, bool includePartialLine)
+    {
+        if (!File.Exists(path)) return String.Empty;
+        string contents;
+        using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+            contents = reader.ReadToEnd();
+        if (contents.Length < position) position = 0;
+        int end = contents.Length;
+        if (!includePartialLine)
+        {
+            end = contents.LastIndexOf('\n');
+            if (end < position) return String.Empty;
+            end++;
+        }
+        string delta = contents.Substring(position, end - position);
+        position = end;
+        return delta;
+    }
+
+    private static bool IsPreviousInstanceNotClosed(string details)
+    {
+        return details.IndexOf("XDE is already running", StringComparison.OrdinalIgnoreCase) >= 0
+            || details.IndexOf("exclusive VHD access", StringComparison.OrdinalIgnoreCase) >= 0
+            || details.IndexOf("Stop it and close XDE", StringComparison.OrdinalIgnoreCase) >= 0
+            || details.IndexOf("being used by another process", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private void ShowPreviousInstanceDialog()
+    {
+        Window dialog = new Window
+        {
+            Title = "Previous emulator instance may still be closing",
+            Width = 540,
+            SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = window,
+            ShowInTaskbar = false,
+            Background = window.Background,
+            Foreground = window.Foreground,
+            FontFamily = window.FontFamily
+        };
+        StackPanel content = new StackPanel { Margin = new Thickness(18) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "The previous emulator instance may not be fully closed yet. Wait for XDE and the VM to finish shutting down or for the VHD to become available, then retry.",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 16)
+        });
+        WrapPanel buttons = new WrapPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        string retryMode = null;
+        Button retryOriginal = new Button
+        {
+            Content = "Retry launch original",
+            Padding = new Thickness(10, 6, 10, 6),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Button retryPatched = new Button
+        {
+            Content = "Retry launch patched",
+            Padding = new Thickness(10, 6, 10, 6),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Button close = new Button
+        {
+            Content = "Close dialog",
+            Padding = new Thickness(10, 6, 10, 6),
+            IsCancel = true
+        };
+        Style buttonStyle = window.TryFindResource(typeof(Button)) as Style;
+        if (buttonStyle != null)
+        {
+            retryOriginal.Style = buttonStyle;
+            retryPatched.Style = buttonStyle;
+            close.Style = buttonStyle;
+        }
+        retryOriginal.Click += delegate { retryMode = "Original"; dialog.Close(); };
+        retryPatched.Click += delegate { retryMode = "Patched"; dialog.Close(); };
+        buttons.Children.Add(retryOriginal);
+        buttons.Children.Add(retryPatched);
+        buttons.Children.Add(close);
+        content.Children.Add(buttons);
+        dialog.Content = content;
+        dialog.ShowDialog();
+        if (retryMode != null)
+        {
+            AppendLog("Retry requested for " + retryMode + " mode.");
+            Launch(retryMode);
+        }
+    }
+
     private void Launch(string mode)
     {
         string directory;
@@ -320,6 +424,9 @@ internal sealed class EmulatorControl
         Task.Factory.StartNew(delegate
         {
             string result;
+            string finalOutput = String.Empty;
+            string failureDetails = String.Empty;
+            bool offerRetry = false;
             try
             {
                 ProcessStartInfo info = new ProcessStartInfo(powerShell, arguments);
@@ -332,10 +439,22 @@ internal sealed class EmulatorControl
                 info.WindowStyle = ProcessWindowStyle.Hidden;
                 using (Process process = Process.Start(info))
                 {
-                    process.WaitForExit();
+                    int logPosition = 0;
+                    StringBuilder capturedOutput = new StringBuilder();
+                    while (!process.WaitForExit(250))
+                    {
+                        string delta = ReadLogDelta(logPath, ref logPosition, false);
+                        if (delta.Length == 0) continue;
+                        capturedOutput.Append(delta);
+                        window.Dispatcher.BeginInvoke(new Action(delegate { AppendLogOutput(delta); }));
+                    }
+                    finalOutput = ReadLogDelta(logPath, ref logPosition, true);
+                    capturedOutput.Append(finalOutput);
+                    failureDetails = capturedOutput.ToString();
                     result = mode + " launcher exit code: " + process.ExitCode;
-                    if (File.Exists(logPath)) result += Environment.NewLine + File.ReadAllText(logPath).TrimEnd();
-                    else result += Environment.NewLine + "No launch log was created. The helper may have failed before executing: " + elevatedLauncher;
+                    if (!File.Exists(logPath))
+                        result += Environment.NewLine + "No launch log was created. The helper may have failed before executing: " + elevatedLauncher;
+                    offerRetry = process.ExitCode != 0 && IsPreviousInstanceNotClosed(failureDetails);
                 }
             }
             catch (Exception error)
@@ -344,9 +463,11 @@ internal sealed class EmulatorControl
             }
             window.Dispatcher.BeginInvoke(new Action(delegate
             {
+                AppendLogOutput(finalOutput);
                 AppendLog(result);
                 SetControlsEnabled(true);
                 RefreshDiagnostics();
+                if (offerRetry) ShowPreviousInstanceDialog();
             }));
         });
     }

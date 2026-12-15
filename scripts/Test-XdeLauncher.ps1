@@ -112,10 +112,22 @@ try {
         $global:XdeLauncherTest.DiskLock.Dispose()
         $global:XdeLauncherTest.DiskLock = $null
     }
-    & $launcher -Mode Patched -PatchedDirectory $global:XdeLauncherTest.Patched `
+    $preflightOutput = & $launcher -Mode Patched -PatchedDirectory $global:XdeLauncherTest.Patched `
         -ImagePath $disk -VhdAccessTimeoutSeconds 2
     if ($null -ne $global:XdeLauncherTest.DiskLock -or $null -eq $global:XdeLauncherTest.Launch) {
         throw 'The launcher did not wait for the shared reader to release the disk.'
+    }
+    $preflightText = $preflightOutput -join "`n"
+    foreach ($message in @(
+        'Preflight passed: no XDE process is running.',
+        'Preflight passed: required files are present.',
+        'Preflight: VM state is Off.',
+        'Preflight passed: exclusive VHD access acquired.',
+        'Preflight passed: Patched XDE toolchain validation succeeded.'
+    )) {
+        if ($preflightText -notlike "*$message*") {
+            throw "Launcher did not report the expected preflight step: $message"
+        }
     }
     Write-Host 'PASS: exclusive VHD preflight rejects shared readers and waits for lock release.'
 } finally {

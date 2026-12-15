@@ -19,6 +19,8 @@
                 </TextBlock>
             </Canvas>
         </Border>
+        <ProgressBar x:Name="OperationProgress" DockPanel.Dock="Bottom" Height="6"
+                     Margin="18,0,18,8" IsIndeterminate="True" Visibility="Collapsed"/>
         <Grid Margin="18">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>

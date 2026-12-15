@@ -332,6 +332,14 @@ Microsoft's [Store CLI workflow prerequisites](https://learn.microsoft.com/en-us
 this automation updates an already live, free Store app; complete the first
 submission and listing in Partner Center before using `submit`.
 
+To troubleshoot Store authentication locally, run
+`scripts\Debug-StoreAuth.ps1` where `msstore` is installed and on `PATH`. It
+prompts for the tenant, client, seller, and client-secret value, then runs
+verbose `msstore reconfigure` and a read-only `msstore apps get`. It does not
+read `.env`; verbose output should be reviewed locally and redacted before
+sharing. Run it on a trusted machine: the CLI receives the secret and may
+retain configured credentials locally.
+
 `submit` uses the `microsoft-store` environment, if configured, so GitHub
 environment protection rules can require approval without moving the credentials
 out of repository secrets. The workflow does not modify the source manifest or

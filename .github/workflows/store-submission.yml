@@ -1,13 +1,23 @@
 name: Store Submission
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-
+    inputs:
+      action:
+        description: Store action
+        required: true
+        default: package-only
+        type: choice
+        options:
+          - package-only
+          - submit
+      version:
+        description: Four-part package version, greater than the current Store version (revision must be 0)
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: microsoft-store-submission
@@ -16,7 +26,7 @@ concurrency:
 jobs:
   package:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: powershell
@@ -25,39 +35,15 @@ jobs:
       STORE_PUBLISHER: CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75
       STORE_PUBLISHER_DISPLAY_NAME: Turbolego
       STORE_DISPLAY_NAME: HoloLensEmulatorPatch
+      PACKAGE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Determine next minor version
-        id: version
-        shell: bash
-        run: |
-          # Use the newest GitHub Release as the source of truth for the current version
-          latest=$(curl -sL -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/${{ github.repository }}/releases/latest | jq -r '.tag_name // empty')
-          if [ -z "$latest" ]; then
-            major=1
-            minor=0
-            patch=0
-          else
-            latest=${latest#v}
-            IFS='.' read -r major minor patch <<< "$latest"
-            minor=$((minor + 1))
-            patch=0
-          fi
-          next_version="v${major}.${minor}.${patch}.0"
-          echo "Next version: $next_version"
-          echo "next_version=$next_version" >> "$GITHUB_OUTPUT"
 
-      - name: Set PACKAGE_VERSION env
-        shell: bash
+      - name: Validate package version
         run: |
-          version="${{ steps.version.outputs.next_version }}"
-          echo "PACKAGE_VERSION=${version#v}" >> $GITHUB_ENV
-      - name: Echo PACKAGE_VERSION for debugging
-        shell: pwsh
-        run: |
-          Write-Host "PACKAGE_VERSION=$env:PACKAGE_VERSION"
-
+          if ($env:PACKAGE_VERSION -notmatch '^\d+\.\d+\.\d+\.0$') {
+            throw 'The Store package version must have four numeric segments and a revision of 0.'
+          }
 
       - name: Build Store MSIX
         run: |
@@ -66,7 +52,7 @@ jobs:
             -Publisher $env:STORE_PUBLISHER `
             -PublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
             -DisplayName $env:STORE_DISPLAY_NAME `
-            -Version ${{ env.PACKAGE_VERSION }}
+            -Version $env:PACKAGE_VERSION
 
       - name: Validate Store MSIX
         run: |
@@ -76,7 +62,7 @@ jobs:
             -ExpectedPublisher $env:STORE_PUBLISHER `
             -ExpectedPublisherDisplayName $env:STORE_PUBLISHER_DISPLAY_NAME `
             -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
-            -ExpectedVersion ${{ env.PACKAGE_VERSION }}
+            -ExpectedVersion $env:PACKAGE_VERSION
 
       - name: Run GUI, launcher, and CLI regressions
         run: |
@@ -87,18 +73,64 @@ jobs:
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeCli.ps1
           if ($LASTEXITCODE -ne 0) { throw 'CLI regression failed.' }
 
-      - name: Create GitHub Release
-        id: create_release
-        uses: softprops/action-gh-release@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload Store package artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.version.outputs.next_version }}
-          name: ${{ steps.version.outputs.next_version }}
-          draft: false
-          prerelease: false
-          generate_release_notes: false
-          files: |
-            artifacts/store-package/HoloLensEmulatorControl.msix
+          name: HoloLensEmulatorControl-MSIX
+          path: artifacts/store-package/HoloLensEmulatorControl.msix
+          if-no-files-found: error
+          retention-days: 30
 
+  submit:
+    if: inputs.action == 'submit'
+    needs: package
+    runs-on: windows-2022
+    timeout-minutes: 30
+    environment: microsoft-store
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      STORE_PRODUCT_ID: 9MWST2VC7S2S
+    steps:
+      - name: Download validated Store package
+        uses: actions/download-artifact@v4
+        with:
+          name: HoloLensEmulatorControl-MSIX
+          path: artifacts/store-package
 
+      - name: Configure Microsoft Store CLI
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Reconfigure Store credentials
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('TENANT_ID', 'SELLER_ID', 'CLIENT_ID', 'CLIENT_SECRET')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Required repository secret is missing: $name"
+            }
+          }
+          msstore reconfigure `
+            --tenantId "$env:TENANT_ID" `
+            --sellerId "$env:SELLER_ID" `
+            --clientId "$env:CLIENT_ID" `
+            --clientSecret "$env:CLIENT_SECRET"
+          if ($LASTEXITCODE -ne 0) { throw "Store CLI credential configuration failed: $LASTEXITCODE" }
+
+      - name: Publish package to Microsoft Store
+        run: |
+          $package = Join-Path $env:GITHUB_WORKSPACE 'artifacts\store-package\HoloLensEmulatorControl.msix'
+          $packageDirectory = Split-Path -Parent $package
+          if (-not (Test-Path -LiteralPath $package -PathType Leaf)) {
+            throw "Validated Store package was not downloaded: $package"
+          }
+          msstore publish "$packageDirectory" -id $env:STORE_PRODUCT_ID -i "$package" --uploadTimeout 300 --verbose
+          if ($LASTEXITCODE -ne 0) { throw "Microsoft Store publication failed: $LASTEXITCODE" }

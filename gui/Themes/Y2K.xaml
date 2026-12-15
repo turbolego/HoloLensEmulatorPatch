@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <FontFamily x:Key="UiFont">Trebuchet MS, Segoe UI</FontFamily>
+  <FontFamily x:Key="MonoFont">Lucida Console, Consolas</FontFamily>
+  <CornerRadius x:Key="ControlCornerRadius">11</CornerRadius>
+  <LinearGradientBrush x:Key="WindowBackground" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#EEF2FB" Offset="0"/>
+    <GradientStop Color="#C4D2F2" Offset="0.55"/>
+    <GradientStop Color="#9DB6EA" Offset="1"/>
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="PanelBackground" Color="#E6EEFF"/>
+  <SolidColorBrush x:Key="TextBrush" Color="#0A1450"/>
+  <SolidColorBrush x:Key="MutedTextBrush" Color="#2F3F85"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#D6006F"/>
+  <SolidColorBrush x:Key="AccentTextBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="ControlBorderBrush" Color="#0A1450"/>
+  <SolidColorBrush x:Key="FocusBrush" Color="#D6006F"/>
+  <LinearGradientBrush x:Key="ButtonBackground" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#FFFFFF" Offset="0"/>
+    <GradientStop Color="#CFE3FF" Offset="0.5"/>
+    <GradientStop Color="#86AEF2" Offset="0.5"/>
+    <GradientStop Color="#BBD6FF" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="ButtonHoverBackground" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#FFFFFF" Offset="0"/>
+    <GradientStop Color="#E6F1FF" Offset="0.5"/>
+    <GradientStop Color="#A8C6F8" Offset="0.5"/>
+    <GradientStop Color="#D3E5FF" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="ButtonPressedBackground" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#9DBCF0" Offset="0"/>
+    <GradientStop Color="#7FA3E8" Offset="0.5"/>
+    <GradientStop Color="#6A92E0" Offset="0.5"/>
+    <GradientStop Color="#86AEF2" Offset="1"/>
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="ButtonTextBrush" Color="#0A1450"/>
+  <SolidColorBrush x:Key="InputBackground" Color="#050B2E"/>
+  <SolidColorBrush x:Key="InputTextBrush" Color="#7DF9FF"/>
+  <SolidColorBrush x:Key="MarqueeBackground" Color="#0A1450"/>
+  <SolidColorBrush x:Key="MarqueeTextBrush" Color="#7DF9FF"/>
+</ResourceDictionary>

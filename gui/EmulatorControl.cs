@@ -393,6 +393,7 @@ internal sealed class EmulatorControl
                 if (xaml == null) throw new InvalidOperationException("The window resource is missing.");
                 Window window = (Window)XamlReader.Load(xaml);
                 new EmulatorControl(window);
+                HoloLensEmulatorPatch.Gui.ThemeController.Attach(window);
                 return new Application().Run(window);
             }
         }

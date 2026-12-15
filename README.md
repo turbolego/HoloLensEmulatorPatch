@@ -173,6 +173,13 @@ availability, administrator status and running XDE processes. The activity log
 shows the launcher output and errors; a successful launcher exit does not prove
 the guest or simulation input is working.
 
+Choose **Light**, **Dark**, or **Y2K** from the theme row. The first launch
+follows the Windows app theme; later selections are saved per user. Y2K mode
+adds the terminal-style log and marquee, and its optional generated chiptune is
+off by default. Music uses the Windows system output and volume; the app has no
+separate volume control. Windows reduced-motion settings disable marquee
+movement.
+
 The **Install Copilot skill** button installs the personal skill for the Windows
 account running the GUI. Set **Skill repository** to an absolute path to this
 checkout, containing the installer, CLI and skill source. A standalone build
@@ -290,17 +297,17 @@ for current identity, listing, signing, and certification requirements.
 #### Publish through GitHub Actions
 
 Use [Store Submission](.github/workflows/store-submission.yml) under the
-repository's **Actions** tab. It builds and validates the x64 MSIX on
-`windows-2022`, runs the GUI, launcher, and CLI regressions without starting XDE,
-and uploads the unsigned package as a workflow artifact.
+repository's **Actions** tab. Choose `package-only` to build and validate the
+x64 MSIX, or `submit` to publish it to the Store after the GUI, launcher, and
+CLI regressions pass. Both modes upload the unsigned package as a workflow
+artifact. Enter a version higher than the version currently in the Store; the
+fourth segment must be `0`.
 
 The workflow already contains this product's public package identity, publisher,
 reserved display name, and Store ID `9MWST2VC7S2S`. No repository identity
 variables or `PRODUCT_ID` secret are needed.
 
-Create a GitHub environment named **`microsoft-store`**, restrict it to the
-default branch, and configure required reviewers to approve publishing.
-Add these **environment secrets** using the same names as the example
+Add these **repository secrets** using the same names as the example
 HololensAirplaneViewer workflow:
 
 | Secret | Value |
@@ -315,12 +322,10 @@ Microsoft's [Store CLI workflow prerequisites](https://learn.microsoft.com/en-us
 this automation updates an already live, free Store app; complete the first
 submission and listing in Partner Center before using `submit`.
 
-Choose **`package-only`** (the default) to build without using Store credentials.
-Choose **`submit`** from the default branch to publish the validated artifact
-after environment approval. Submissions from other branches are skipped.
-Provide a version such as `1.0.4.0` higher than the version already in the Store;
-the last component must be zero. The workflow neither bumps committed versions
-nor creates GitHub releases, and concurrent runs are serialized rather than
+`submit` uses the `microsoft-store` environment, if configured, so GitHub
+environment protection rules can require approval without moving the credentials
+out of repository secrets. The workflow does not modify the source manifest or
+create a GitHub release, and concurrent runs are serialized rather than
 cancelling an active submission.
 
 The workflow's archive checks are not Windows App Certification Kit or

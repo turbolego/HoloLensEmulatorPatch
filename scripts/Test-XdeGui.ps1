@@ -87,6 +87,43 @@ try {
     Add-Type -AssemblyName PresentationFramework
     $xaml = $assembly.GetManifestResourceStream('MainWindow.xaml')
     try { $window = [Windows.Markup.XamlReader]::Load($xaml) } finally { $xaml.Dispose() }
+    foreach ($name in @('ThemeLight', 'ThemeDark', 'ThemeY2K', 'MusicToggle', 'MarqueeBar')) {
+        if ($null -eq $window.FindName($name)) { throw "Theme UI control is missing: $name" }
+    }
+    $application = New-Object Windows.Application
+    $themeManager = $assembly.GetType('HoloLensEmulatorPatch.Gui.ThemeManager', $true)
+    $applyTheme = $themeManager.GetMethod('Apply', [Reflection.BindingFlags]'Static, Public')
+    $themeValues = @{}
+    foreach ($name in @('Light', 'Dark', 'Y2K')) {
+        $theme = [Enum]::Parse($assembly.GetType('HoloLensEmulatorPatch.Gui.AppTheme', $true), $name)
+        $applyTheme.Invoke($null, @($window, $theme))
+        $background = $window.Resources['WindowBackground']
+        if ($null -eq $background -or $null -eq $window.Resources['FocusBrush']) {
+            throw "$name theme did not provide its required resources."
+        }
+        if ($application.Resources.Contains('WindowBackground')) {
+            throw "$name theme was incorrectly applied to application resources instead of this window."
+        }
+        $themeValues[$name] = $background.ToString()
+    }
+    if ($themeValues.Light -eq $themeValues.Dark -or $themeValues.Dark -eq $themeValues.Y2K -or
+        $themeValues.Light -eq $themeValues.Y2K) {
+        throw 'Light, Dark and Y2K themes did not resolve to distinct window backgrounds.'
+    }
+    $chiptune = $assembly.GetType('HoloLensEmulatorPatch.Gui.Chiptune', $true)
+    $startMusic = $chiptune.GetMethod('Start', [Reflection.BindingFlags]'Static, Public')
+    $stopMusic = $chiptune.GetMethod('Stop', [Reflection.BindingFlags]'Static, Public')
+    $isPlaying = $chiptune.GetProperty('IsPlaying', [Reflection.BindingFlags]'Static, Public')
+    try {
+        $startMusic.Invoke($null, @())
+        if (-not $isPlaying.GetValue($null, $null)) { throw 'Chiptune did not enter the playing state.' }
+    } finally {
+        $stopMusic.Invoke($null, @())
+    }
+    if ($isPlaying.GetValue($null, $null)) {
+        throw 'Chiptune did not stop when requested.'
+    }
+    Write-Host 'PASS: Light, Dark and Y2K window resources stay distinct with a live Application; chiptune starts and stops.'
     $repositoryInput = $window.FindName('SkillRepository')
     $repositoryRow = [Windows.Controls.Grid]::GetRow($repositoryInput)
     if ($repositoryRow -ge $repositoryInput.Parent.RowDefinitions.Count -or

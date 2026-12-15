@@ -64,35 +64,24 @@ try {
     $stageSkillDirectory = Join-Path $stage '.github\skills\hololens-1-emulator'
     New-Item -ItemType Directory -Path $stageSkillDirectory | Out-Null
     Copy-Item -LiteralPath (Join-Path $skillSourceDirectory 'SKILL.md') -Destination $stageSkillDirectory
+    Copy-Item -LiteralPath (Join-Path $artifacts 'Themes') -Destination $stage -Recurse
     $assets = Join-Path $stage 'Assets'
     New-Item -ItemType Directory -Path $assets | Out-Null
-
-    Add-Type -AssemblyName System.Drawing
-    foreach ($asset in @(
-        @{ Name = 'StoreLogo.png'; Width = 50; Height = 50 },
-        @{ Name = 'Square44x44Logo.png'; Width = 44; Height = 44 },
-        @{ Name = 'Square71x71Logo.png'; Width = 71; Height = 71 },
-        @{ Name = 'Square150x150Logo.png'; Width = 150; Height = 150 },
-        @{ Name = 'Square310x310Logo.png'; Width = 310; Height = 310 },
-        @{ Name = 'Wide310x150Logo.png'; Width = 310; Height = 150 }
+    $sourceAssets = Join-Path $repo 'packaging\Assets'
+    $pngAssets = Get-ChildItem -LiteralPath $sourceAssets -Filter '*.png' -File
+    if ($pngAssets.Count -eq 0) { throw "No PNG package assets were found in $sourceAssets." }
+    $pngAssets | Copy-Item -Destination $assets
+    foreach ($logo in @(
+        @{ Source = 'StoreLogo.scale-100.png'; Target = 'StoreLogo.png' },
+        @{ Source = 'Square44x44Logo.scale-100.png'; Target = 'Square44x44Logo.png' },
+        @{ Source = 'Square150x150Logo.scale-100.png'; Target = 'Square150x150Logo.png' },
+        @{ Source = 'Wide310x150Logo.scale-100.png'; Target = 'Wide310x150Logo.png' }
     )) {
-        $bitmap = New-Object Drawing.Bitmap($asset.Width, $asset.Height)
-        $graphics = [Drawing.Graphics]::FromImage($bitmap)
-        try {
-            $graphics.Clear([Drawing.Color]::FromArgb(32, 42, 68))
-            $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(71, 155, 232), [Math]::Max(2, [Math]::Min($asset.Width, $asset.Height) / 18))
-            try {
-                $margin = [Math]::Max(4, [Math]::Min($asset.Width, $asset.Height) / 5)
-                $graphics.DrawRectangle($pen, $margin, $margin,
-                    $asset.Width - 2 * $margin, $asset.Height - 2 * $margin)
-                $graphics.DrawEllipse($pen, [int]($asset.Width * 0.4), [int]($asset.Height * 0.4),
-                    [int]($asset.Width * 0.2), [int]($asset.Height * 0.2))
-            } finally { $pen.Dispose() }
-        } finally {
-            $graphics.Dispose()
-            $bitmap.Save((Join-Path $assets $asset.Name), [Drawing.Imaging.ImageFormat]::Png)
-            $bitmap.Dispose()
+        $sourceLogo = Join-Path $assets $logo.Source
+        if (-not (Test-Path -LiteralPath $sourceLogo -PathType Leaf)) {
+            throw "Required package logo is missing: $sourceLogo"
         }
+        Copy-Item -LiteralPath $sourceLogo -Destination (Join-Path $assets $logo.Target) -Force
     }
 
     $manifestPath = Join-Path $stage 'AppxManifest.xml'

@@ -58,6 +58,9 @@ try {
          $manifest.SelectSingleNode('/f:Package/f:Applications/f:Application/u:VisualElements', $ns).GetAttribute('DisplayName') -ne $ExpectedDisplayName)) {
         throw 'Package display name does not match the reserved Store app name.'
     }
+    if ($manifest.SelectSingleNode('/f:Package/f:Applications/f:Application/u:VisualElements', $ns).GetAttribute('BackgroundColor') -ne '#0F1B3D') {
+        throw 'Package tile background color does not match the supplied icon artwork.'
+    }
     if ($null -eq $manifest.SelectSingleNode('/f:Package/f:Applications/f:Application[@Executable="HoloLensEmulatorGui.exe"][@u10:RuntimeBehavior="packagedClassicApp"][@u10:TrustLevel="mediumIL"]', $ns)) {
         throw 'Manifest does not declare the WPF app as a full-trust desktop application.'
     }
@@ -71,11 +74,18 @@ try {
         'scripts\Install-CopilotSkill.ps1',
         'scripts\XdeCli.ps1',
         '.github\skills\hololens-1-emulator\SKILL.md',
+        'Themes\Light.xaml',
+        'Themes\Dark.xaml',
+        'Themes\Y2K.xaml',
+        'Themes\Controls.xaml',
         'Assets\StoreLogo.png',
         'Assets\Square44x44Logo.png',
         'Assets\Square150x150Logo.png',
-        'Assets\Square310x310Logo.png',
-        'Assets\Wide310x150Logo.png'
+        'Assets\Wide310x150Logo.png',
+        'Assets\Square44x44Logo.targetsize-16.png',
+        'Assets\Square44x44Logo.targetsize-24.png',
+        'Assets\StoreListing-1080.png',
+        'Assets\app-icon-A.png'
     )) {
         if (-not (Test-Path -LiteralPath (Join-Path $unpacked $path) -PathType Leaf)) {
             throw "Package payload is missing: $path"
@@ -85,10 +95,12 @@ try {
     foreach ($image in @(
         @{ Name = 'StoreLogo.png'; Width = 50; Height = 50 },
         @{ Name = 'Square44x44Logo.png'; Width = 44; Height = 44 },
-        @{ Name = 'Square71x71Logo.png'; Width = 71; Height = 71 },
         @{ Name = 'Square150x150Logo.png'; Width = 150; Height = 150 },
-        @{ Name = 'Square310x310Logo.png'; Width = 310; Height = 310 },
-        @{ Name = 'Wide310x150Logo.png'; Width = 310; Height = 150 }
+        @{ Name = 'Wide310x150Logo.png'; Width = 310; Height = 150 },
+        @{ Name = 'Square44x44Logo.targetsize-16.png'; Width = 16; Height = 16 },
+        @{ Name = 'Square44x44Logo.targetsize-24.png'; Width = 24; Height = 24 },
+        @{ Name = 'StoreListing-1080.png'; Width = 1080; Height = 1080 },
+        @{ Name = 'app-icon-A.png'; Width = 1080; Height = 1080 }
     )) {
         $bitmap = [Drawing.Image]::FromFile((Join-Path $unpacked ('Assets\' + $image.Name)))
         try {

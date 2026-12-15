@@ -3,7 +3,7 @@ name: Store Submission
 on:
   workflow_dispatch:
     inputs:
-      action:
+      store_action:
         description: Store action
         required: true
         default: package-only
@@ -82,7 +82,7 @@ jobs:
           retention-days: 30
 
   submit:
-    if: inputs.action == 'submit'
+    if: ${{ inputs.store_action == 'submit' }}
     needs: package
     runs-on: windows-2022
     timeout-minutes: 30

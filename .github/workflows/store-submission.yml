@@ -155,11 +155,10 @@ jobs:
       - name: Publish package to Microsoft Store
         run: |
           $package = Join-Path $env:GITHUB_WORKSPACE 'artifacts\store-package\HoloLensEmulatorControl.msix'
-          $packageDirectory = Split-Path -Parent $package
           if (-not (Test-Path -LiteralPath $package -PathType Leaf)) {
             throw "Validated Store package was not downloaded: $package"
           }
-          msstore publish "$env:GITHUB_WORKSPACE" -id $env:STORE_PRODUCT_ID -i "$packageDirectory" --uploadTimeout 300 --verbose
+          msstore publish "$package" -id $env:STORE_PRODUCT_ID --uploadTimeout 300 --verbose
           if ($LASTEXITCODE -ne 0) { throw "Microsoft Store publication failed: $LASTEXITCODE" }
 
       - name: Persist submitted package version

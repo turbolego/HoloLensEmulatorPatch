@@ -231,6 +231,26 @@ Write-Output "PASS: $Mode helper reached launcher."
             throw "$mode GUI helper failed when only its selected directory was provided."
         }
     }
+    @'
+param([string]$Mode, [string]$OriginalDirectory, [string]$PatchedDirectory, [string]$ImagePath)
+Write-Host 'Waiting up to 60 seconds for exclusive VHD access.'
+throw 'Timed out waiting for exclusive VHD access after 60 seconds.'
+'@ | Set-Content -LiteralPath (Join-Path $fixture 'Start-Xde.ps1')
+    $failureLog = Join-Path $fixture 'Patched-failure.log'
+    $failureArguments = @('-NoProfile', '-NonInteractive', '-File',
+        $quote.Invoke($null, @([string](Join-Path $fixture 'Invoke-XdeLaunch.ps1'))),
+        '-Mode', 'Patched', '-PatchedDirectory', $quote.Invoke($null, @('C:\test patched\')),
+        '-ImagePath', $quote.Invoke($null, @('C:\test image\Flash.vhd')),
+        '-LogPath', $quote.Invoke($null, @([string]$failureLog)))
+    $failureProcess = Start-Process -FilePath $windowsPowerShell `
+        -ArgumentList ($failureArguments -join ' ') -Wait -PassThru -NoNewWindow
+    $failureText = Get-Content -LiteralPath $failureLog -Raw -Encoding UTF8
+    if ($failureProcess.ExitCode -ne 1 -or
+        $failureText -notlike '*Timed out waiting for exclusive VHD access after 60 seconds*' -or
+        $failureText -match '楔敭') {
+        throw 'The elevated helper did not preserve the readable VHD timeout error.'
+    }
+    Write-Host 'PASS: elevated helper preserves launch errors as readable UTF-8.'
     Write-Host 'PASS: both GUI launch modes reach the launcher with only the selected directory.'
 } finally {
     if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }

@@ -10,6 +10,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$logLines = New-Object 'System.Collections.Generic.List[string]'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
 try {
     $parameters = @{ Mode = $Mode; ImagePath = $ImagePath }
     $directoryParameter = if ($Mode -eq 'Original') { 'OriginalDirectory' } else { 'PatchedDirectory' }
@@ -18,9 +20,12 @@ try {
         throw "$directoryParameter is required for $Mode mode."
     }
     $parameters[$directoryParameter] = $directory
-    & (Join-Path $PSScriptRoot 'Start-Xde.ps1') @parameters *> $LogPath
+    & (Join-Path $PSScriptRoot 'Start-Xde.ps1') @parameters *>&1 |
+        ForEach-Object { $logLines.Add($_.ToString()) }
+    [IO.File]::WriteAllLines($LogPath, $logLines.ToArray(), $utf8)
 } catch {
-    [IO.File]::AppendAllText($LogPath, $_.ToString() + [Environment]::NewLine)
+    $logLines.Add($_.ToString())
+    [IO.File]::WriteAllLines($LogPath, $logLines.ToArray(), $utf8)
     exit 1
 }
 exit 0

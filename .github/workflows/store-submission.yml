@@ -28,6 +28,8 @@ jobs:
   package:
     runs-on: windows-2022
     timeout-minutes: 30
+    outputs:
+      package_version: ${{ steps.resolve_version.outputs.package_version }}
     defaults:
       run:
         shell: powershell
@@ -37,66 +39,25 @@ jobs:
       STORE_PUBLISHER_DISPLAY_NAME: Turbolego
       STORE_DISPLAY_NAME: HoloLensEmulatorPatch
       PACKAGE_VERSION: ${{ inputs.version }}
-      STORE_PRODUCT_ID: 9MWST2VC7S2S
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure Microsoft Store CLI for automatic version selection
-        if: ${{ inputs.version == '' }}
-        uses: microsoft/microsoft-store-apppublisher@v1.4
-
-      - name: Configure credentials for automatic version selection
-        if: ${{ inputs.version == '' }}
-        shell: pwsh
-        env:
-          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
-          SELLER_ID: ${{ secrets.SELLER_ID }}
-          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
-          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          foreach ($name in @('TENANT_ID', 'SELLER_ID', 'CLIENT_ID', 'CLIENT_SECRET')) {
-            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
-              throw "Required repository secret is missing for automatic version selection: $name"
-            }
-          }
-          msstore reconfigure `
-            --tenantId "$env:TENANT_ID" `
-            --sellerId "$env:SELLER_ID" `
-            --clientId "$env:CLIENT_ID" `
-            --clientSecret "$env:CLIENT_SECRET"
-          if ($LASTEXITCODE -ne 0) { throw "Store CLI credential configuration failed: $LASTEXITCODE" }
-
       - name: Resolve package version
+        id: resolve_version
         shell: pwsh
         run: |
-          $providedVersion = $env:PACKAGE_VERSION
-          $storeVersions = @()
-          if ([string]::IsNullOrWhiteSpace($providedVersion)) {
-            $submissionLines = & msstore submission get $env:STORE_PRODUCT_ID
-            if ($LASTEXITCODE -ne 0) {
-              throw "Could not retrieve the current Store submission: $LASTEXITCODE"
-            }
-            $submissionJson = ($submissionLines -join [Environment]::NewLine).Trim()
-            if ([string]::IsNullOrWhiteSpace($submissionJson)) {
-              throw 'The Store returned no submission data; provide a package version explicitly.'
-            }
-            try {
-              $submission = $submissionJson | ConvertFrom-Json -ErrorAction Stop
-            } catch {
-              throw "Could not parse the current Store submission JSON: $($_.Exception.Message)"
-            }
-            $storeVersions = @($submission.ApplicationPackages | ForEach-Object { $_.Version })
-          }
+          $manifest = [xml](Get-Content -LiteralPath '.\packaging\AppxManifest.xml')
           $version = & .\scripts\Resolve-XdeStorePackageVersion.ps1 `
-            -Version $providedVersion -StoreVersions $storeVersions
-          if ([string]::IsNullOrWhiteSpace($providedVersion)) {
-            Write-Host "Automatically selected next Store package version $version."
-          }
+            -Version $env:PACKAGE_VERSION `
+            -CurrentVersion $manifest.Package.Identity.Version
           $env:PACKAGE_VERSION = $version
           [IO.File]::AppendAllText(
             $env:GITHUB_ENV,
             "PACKAGE_VERSION=$version$([Environment]::NewLine)",
+            (New-Object System.Text.UTF8Encoding($false)))
+          [IO.File]::AppendAllText(
+            $env:GITHUB_OUTPUT,
+            "package_version=$version$([Environment]::NewLine)",
             (New-Object System.Text.UTF8Encoding($false)))
           Write-Host "Package version: $version"
 
@@ -151,12 +112,16 @@ jobs:
     timeout-minutes: 30
     environment: microsoft-store
     permissions:
-      contents: read
+      contents: write
     defaults:
       run:
         shell: pwsh
     env:
+      STORE_PRODUCT_ID: 9MWST2VC7S2S
+      PACKAGE_VERSION: ${{ needs.package.outputs.package_version }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download validated Store package
         uses: actions/download-artifact@v4
         with:
@@ -196,3 +161,17 @@ jobs:
           }
           msstore publish "$packageDirectory" -id $env:STORE_PRODUCT_ID -i "$package" --uploadTimeout 300 --verbose
           if ($LASTEXITCODE -ne 0) { throw "Microsoft Store publication failed: $LASTEXITCODE" }
+
+      - name: Persist submitted package version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifestPath = Join-Path $env:GITHUB_WORKSPACE 'packaging\AppxManifest.xml'
+          [xml]$manifest = Get-Content -LiteralPath $manifestPath
+          $manifest.Package.Identity.Version = $env:PACKAGE_VERSION
+          $manifest.Save($manifestPath)
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add -- packaging/AppxManifest.xml
+          git commit -m "chore: bump Store package version to $env:PACKAGE_VERSION [skip ci]"
+          git push origin "HEAD:refs/heads/$env:GITHUB_REF_NAME"

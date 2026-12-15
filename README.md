@@ -1,5 +1,8 @@
 # HoloLens 1 Emulator Compatibility Patch
 
+[![GitHub Pages Build](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/pages/pages-build-deployment/badge.svg)](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/pages/pages-build-deployment)
+[![Store Submission](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/store-submission.yml/badge.svg)](https://github.com/turbolego/HoloLensEmulatorPatch/actions/workflows/store-submission.yml)
+
 Reproducible local repairs for the **HoloLens (1st gen) emulator 10.0.17763.134**
 on affected Windows hosts. This is an unsupported community workaround, not a
 Microsoft update. It does not patch HoloLens 2 or application code.

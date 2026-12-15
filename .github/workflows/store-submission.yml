@@ -12,8 +12,9 @@ on:
           - package-only
           - submit
       version:
-        description: Four-part package version, greater than the current Store version (revision must be 0)
-        required: true
+        description: Optional four-part package version; leave blank to choose the next Store version (revision 0)
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -36,13 +37,73 @@ jobs:
       STORE_PUBLISHER_DISPLAY_NAME: Turbolego
       STORE_DISPLAY_NAME: HoloLensEmulatorPatch
       PACKAGE_VERSION: ${{ inputs.version }}
+      STORE_PRODUCT_ID: 9MWST2VC7S2S
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configure Microsoft Store CLI for automatic version selection
+        if: ${{ inputs.version == '' }}
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Configure credentials for automatic version selection
+        if: ${{ inputs.version == '' }}
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+          CLIENT_ID: ${{ secrets.AZURE_AD_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.AZURE_AD_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($name in @('TENANT_ID', 'SELLER_ID', 'CLIENT_ID', 'CLIENT_SECRET')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Required repository secret is missing for automatic version selection: $name"
+            }
+          }
+          msstore reconfigure `
+            --tenantId "$env:TENANT_ID" `
+            --sellerId "$env:SELLER_ID" `
+            --clientId "$env:CLIENT_ID" `
+            --clientSecret "$env:CLIENT_SECRET"
+          if ($LASTEXITCODE -ne 0) { throw "Store CLI credential configuration failed: $LASTEXITCODE" }
+
+      - name: Resolve package version
+        shell: pwsh
+        run: |
+          $providedVersion = $env:PACKAGE_VERSION
+          $storeVersions = @()
+          if ([string]::IsNullOrWhiteSpace($providedVersion)) {
+            $submissionLines = & msstore submission get $env:STORE_PRODUCT_ID
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not retrieve the current Store submission: $LASTEXITCODE"
+            }
+            $submissionJson = ($submissionLines -join [Environment]::NewLine).Trim()
+            if ([string]::IsNullOrWhiteSpace($submissionJson)) {
+              throw 'The Store returned no submission data; provide a package version explicitly.'
+            }
+            try {
+              $submission = $submissionJson | ConvertFrom-Json -ErrorAction Stop
+            } catch {
+              throw "Could not parse the current Store submission JSON: $($_.Exception.Message)"
+            }
+            $storeVersions = @($submission.ApplicationPackages | ForEach-Object { $_.Version })
+          }
+          $version = & .\scripts\Resolve-XdeStorePackageVersion.ps1 `
+            -Version $providedVersion -StoreVersions $storeVersions
+          if ([string]::IsNullOrWhiteSpace($providedVersion)) {
+            Write-Host "Automatically selected next Store package version $version."
+          }
+          $env:PACKAGE_VERSION = $version
+          [IO.File]::AppendAllText(
+            $env:GITHUB_ENV,
+            "PACKAGE_VERSION=$version$([Environment]::NewLine)",
+            (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "Package version: $version"
+
       - name: Validate package version
         run: |
-          if ($env:PACKAGE_VERSION -notmatch '^\d+\.\d+\.\d+\.0$') {
-            throw 'The Store package version must have four numeric segments and a revision of 0.'
+          if ([string]::IsNullOrWhiteSpace($env:PACKAGE_VERSION)) {
+            throw 'Package version was not resolved.'
           }
 
       - name: Build Store MSIX
@@ -64,8 +125,10 @@ jobs:
             -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
             -ExpectedVersion $env:PACKAGE_VERSION
 
-      - name: Run GUI, launcher, and CLI regressions
+      - name: Run Store version, GUI, launcher, and CLI regressions
         run: |
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeStorePackageVersion.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Store package version regression failed.' }
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -File .\scripts\Test-XdeGui.ps1
           if ($LASTEXITCODE -ne 0) { throw 'GUI regression failed.' }
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeLauncher.ps1
@@ -93,7 +156,6 @@ jobs:
       run:
         shell: pwsh
     env:
-      STORE_PRODUCT_ID: 9MWST2VC7S2S
     steps:
       - name: Download validated Store package
         uses: actions/download-artifact@v4

@@ -305,8 +305,12 @@ Use [Store Submission](.github/workflows/store-submission.yml) under the
 repository's **Actions** tab. Choose `package-only` to build and validate the
 x64 MSIX, or `submit` to publish it to the Store after the GUI, launcher, and
 CLI regressions pass. Both modes upload the unsigned package as a workflow
-artifact. Enter a version higher than the version currently in the Store; the
-fourth segment must be `0`.
+artifact. The version is optional: leave it blank to query the current Store
+submission and increment its highest package build number, keeping the fourth
+segment at `0`. This automatic option requires the Store repository secrets.
+It reads the current draft submission when one exists, otherwise the latest
+published submission.
+You can instead provide a four-part version whose revision is `0`.
 
 The workflow already contains this product's public package identity, publisher,
 reserved display name, and Store ID `9MWST2VC7S2S`. No repository identity

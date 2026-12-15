@@ -159,7 +159,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $package -PathType Leaf)) {
             throw "Validated Store package was not downloaded: $package"
           }
-          msstore publish "$packageDirectory" -id $env:STORE_PRODUCT_ID -i "$package" --uploadTimeout 300 --verbose
+          msstore publish "$env:GITHUB_WORKSPACE" -id $env:STORE_PRODUCT_ID -i "$packageDirectory" --uploadTimeout 300 --verbose
           if ($LASTEXITCODE -ne 0) { throw "Microsoft Store publication failed: $LASTEXITCODE" }
 
       - name: Persist submitted package version

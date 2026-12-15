@@ -9,6 +9,8 @@ regression tests and the permitted patching dependency, **not Microsoft's XDE
 binaries, the emulator installer, VM disks or a prepatched emulator**. All
 modified Microsoft files are generated locally from your installation.
 
+<img width="843" height="726" alt="Skjermbilde 2026-12-15 101351" src="https://github.com/user-attachments/assets/3a57e48c-b0fd-4576-8ea8-cadff2f59c5b" />
+
 ## Why the patch is required
 
 On the tested Windows 11 build 26200 host, two independent failures prevented

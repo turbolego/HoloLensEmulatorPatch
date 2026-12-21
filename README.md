@@ -14,6 +14,14 @@ regression tests and the permitted patching dependency, **not Microsoft's XDE
 binaries, the emulator installer, VM disks or a prepatched emulator**. All
 modified Microsoft files are generated locally from your installation.
 
+If Microsoft's HoloLens 1 emulator is already installed, open **HoloLens 1
+Emulator Control** and click **Build patched emulator** beside **Launch
+original**. Approve the administrator prompt. When the build completes, click
+**Launch patched**. No terminal commands or separate patching tools are needed.
+The app creates a separate patched copy and leaves the installed Microsoft
+files untouched. It does not install Microsoft's emulator; unsupported source
+files or an existing patched destination are refused.
+
 <img width="843" height="726" alt="Skjermbilde 2026-12-15 101351" src="https://github.com/user-attachments/assets/3a57e48c-b0fd-4576-8ea8-cadff2f59c5b" />
 
 ## Why the patch is required
@@ -175,12 +183,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Control panel build failed.' }
 
 The build embeds the HoloLens app artwork as a multi-size executable icon.
 
-Run `artifacts\HoloLensEmulatorGui.exe` as administrator. Edit the original
-folder, patched folder, or VHD path if necessary, then choose **Launch original**
-or **Launch patched**. **Refresh diagnostics** shows the current paths, file
-availability, administrator status and running XDE processes. The activity log
-shows the launcher output and errors; a successful launcher exit does not prove
-the guest or simulation input is working.
+Run `artifacts\HoloLensEmulatorGui.exe`. Edit the original folder, patched
+folder, or VHD path if necessary. Choose **Build patched emulator** to create a
+separate patched copy from the verified installed Microsoft files; the app
+requests administrator approval for this operation. Then choose **Launch
+original** or **Launch patched**. **Refresh diagnostics** shows the current
+paths, file availability, administrator status and running XDE processes. The
+activity log shows build and launcher output and errors; a successful launcher
+exit does not prove the guest or simulation input is working.
+
+The **Setup status** row updates when you change a path or refresh diagnostics.
+✅ means the supported Microsoft XDE files, emulator image, patched-copy files,
+or current Copilot skill were detected; ❌ means missing, unsupported,
+incomplete, stale, or inaccessible. These checks do not prove that the VM has
+booted or that simulation input works.
 
 Choose **Light**, **Dark**, or **Y2K** from the theme row. The first launch
 follows the Windows app theme; later selections are saved per user. Y2K mode
@@ -205,21 +221,26 @@ Visual Studio's deployment target or start the emulator.
 Diagnostics do not open the VHD: a disk-access probe during XDE startup can
 compete with XDE's exclusive access. Launch, install and refresh buttons are
 disabled while a launch or installation is in progress. A progress indicator
-and live activity-log entries show each launch preflight check. If XDE, the VM,
+and live activity-log entries show the build or launch checks. If XDE, the VM,
 or a locked VHD indicates that the previous instance may still be closing, the
 GUI offers retry buttons for either launch mode.
 
-The GUI sends only the selected original/patched directory to the elevated
-helper. The helper forwards that directory to the guarded launcher and writes
-its output to `%LOCALAPPDATA%\Microsoft\HoloLensEmulatorPatch\Logs`. If no log
-is created, the GUI reports that the helper failed before producing a log.
+The GUI sends only the selected directories and dependency paths to its fixed
+elevated helpers. The launch helper forwards the selected directory to the
+guarded launcher; the build helper invokes the existing guarded repair scripts,
+which verify the Microsoft source signatures and hashes and refuse to overwrite
+an existing destination. Build and launch output is written to
+`%LOCALAPPDATA%\Microsoft\HoloLensEmulatorPatch\Logs`. If no log is created,
+the GUI reports that the helper failed before producing a log.
 
 The compiled WPF executable normally lives in `artifacts` and uses the bundled
-Windows PowerShell 5.1 launch scripts. The MSIX package includes the skill
-installer, CLI and skill source so **Install Copilot skill** works out of the
-box; the repository defaults to the installed app directory. The repository also
-includes an MSIX packaging workflow below. No emulator binaries, VM images, or
-Microsoft emulator installer are included in either build.
+Windows PowerShell 5.1 scripts and Mono.Cecil dependency to build/launch the
+patched copy. The MSIX package includes these patching components plus the skill
+installer, CLI and skill source so both **Build patched emulator** and **Install
+Copilot skill** work out of the box; the repository defaults to the installed
+app directory. The repository also includes an MSIX packaging workflow below.
+No emulator binaries, VM images, or Microsoft emulator installer are included
+in either build.
 
 To check GUI argument quoting, path validation and skill installation without
 starting XDE or modifying the real personal skill:
@@ -228,6 +249,10 @@ starting XDE or modifying the real personal skill:
 & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA `
     -File .\scripts\Test-XdeGui.ps1
 if ($LASTEXITCODE -ne 0) { throw 'Control panel regression failed.' }
+
+& "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
+    -File .\scripts\Test-XdeBuild.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Patch build wrapper regression failed.' }
 ```
 
 ### Microsoft Store MSIX
@@ -361,11 +386,12 @@ the app has been certified or released.
 
 #### Copilot and cross-project CLI
 
-For Copilot debugging in other local HoloLens projects, use the CLI and the
-personal [hololens-1-emulator skill](.github/skills/hololens-1-emulator/SKILL.md)
-together. The skill is task-specific guidance, not an automatic Visual Studio
-deployment setting. Install it once from this repository with Windows PowerShell
-5.1 (no administrator rights needed):
+For Copilot development and debugging in other local HoloLens 1 projects, use
+the CLI and the personal [hololens-1-skill](.github/skills/hololens-1-skill/SKILL.md)
+together. It covers app development and desktop UI workflows as well as the
+patched emulator; it is not an automatic Visual Studio deployment setting.
+Install it once from this repository with Windows PowerShell 5.1 (no
+administrator rights needed):
 
 ```powershell
 & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
@@ -373,7 +399,7 @@ deployment setting. Install it once from this repository with Windows PowerShell
 if ($LASTEXITCODE -ne 0) { throw 'Skill installation failed.' }
 ```
 
-This copies the skill to `%USERPROFILE%\.copilot\skills\hololens-1-emulator`
+This copies the skill to `%USERPROFILE%\.copilot\skills\hololens-1-skill`
 and records this checkout's absolute path in `patch-root.txt`. The checkout
 must remain available; rerun the installer with `-Force` to update those two
 files after changing the skill or moving the checkout. The installer refuses
@@ -383,8 +409,8 @@ projects, not remote machines or cloud agents. See
 
 Start a new Copilot session in a HoloLens project and use, for example:
 
-> Use the hololens-1-emulator skill to debug this project on the patched
-> HoloLens 1 emulator. Verify the running XDE path before deploying.
+> Use the hololens-1-skill to develop and test this HoloLens 1 app on the
+> patched emulator. Verify the running XDE path before deploying.
 
 Copilot can select the skill when relevant; the prompt makes the intent
 explicit. In VS Code, **Chat: Open Customizations** can show available skills.
@@ -393,10 +419,41 @@ Copilot's normal permissions. It also documents HoloLens 1 navigation, gestures
 and switching between simulation and typing input; these are emulator-window
 controls, not CLI commands.
 
+For app development, HoloLens 1 targets UWP and uses x86 for both the physical
+device and first-generation emulator. Unity projects export a UWP Visual Studio
+solution; native UWP/DirectX is also an option. Check the project's Unity,
+Visual Studio, SDK, and mixed-reality package versions before changing its
+toolchain: HoloLens 1 documentation often covers legacy versions and does not
+automatically apply to HoloLens 2, OpenXR, or newer MRTK workflows. For physical
+deployment, verify the Visual Studio target and follow the project's device
+pairing and USB or Wi-Fi procedure. The skill includes these distinctions and
+links to Microsoft's [tool installation](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/install-the-tools),
+[Visual Studio deployment](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/advanced-concepts/using-visual-studio),
+[first-generation emulator](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/advanced-concepts/using-the-hololens-emulator),
+and [HoloLens 1 Unity tutorial](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/unity/tutorials/holograms-100).
+
+### ClawHub distribution
+
+The standalone skill is configured for ClawHub distribution at
+[ClawHub — hololens-1-skill](https://clawhub.ai/turbolego/skills/hololens-1-skill)
+for OpenClaw-compatible agents. After the first release, install it with:
+
+```bash
+openclaw skills install turbolego/hololens-1-skill
+```
+
+Updates to `.github/skills/hololens-1-skill/SKILL.md` on `main`
+automatically publish a new patch release. The workflow uploads only that
+skill's files, waits for ClawHub's publication checks, syncs the `latest` tag,
+and verifies the public version. Repository maintainers must add the
+ClawHub owner token as the `CLAWHUB_TOKEN` Actions secret. A manual workflow
+run can preview a release, create a new version, or retry the declared version
+by disabling `bump_version`.
+
 The same CLI works without Copilot from any project directory:
 
 ```powershell
-$patchRoot = (Get-Content -LiteralPath "$env:USERPROFILE\.copilot\skills\hololens-1-emulator\patch-root.txt" -Raw).Trim()
+$patchRoot = (Get-Content -LiteralPath "$env:USERPROFILE\.copilot\skills\hololens-1-skill\patch-root.txt" -Raw).Trim()
 $cli = Join-Path $patchRoot 'scripts\XdeCli.ps1'
 $ps51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 & $ps51 -NoProfile -File $cli status

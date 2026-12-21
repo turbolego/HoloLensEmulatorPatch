@@ -56,12 +56,24 @@ try {
     Copy-Item -LiteralPath $executable -Destination $stage
     $scriptDirectory = Join-Path $stage 'scripts'
     New-Item -ItemType Directory -Path $scriptDirectory | Out-Null
-    Copy-Item -LiteralPath (Join-Path $repo 'scripts\Start-Xde.ps1') -Destination $scriptDirectory
-    Copy-Item -LiteralPath (Join-Path $repo 'scripts\Invoke-XdeLaunch.ps1') -Destination $scriptDirectory
-    Copy-Item -LiteralPath (Join-Path $repo 'scripts\Install-CopilotSkill.ps1') -Destination $scriptDirectory
-    Copy-Item -LiteralPath (Join-Path $repo 'scripts\XdeCli.ps1') -Destination $scriptDirectory
-    $skillSourceDirectory = Join-Path $repo '.github\skills\hololens-1-emulator'
-    $stageSkillDirectory = Join-Path $stage '.github\skills\hololens-1-emulator'
+    foreach ($scriptName in @(
+        'Start-Xde.ps1',
+        'Invoke-XdeLaunch.ps1',
+        'Invoke-XdeBuild.ps1',
+        'Repair-XdeNetwork.ps1',
+        'Repair-XdeCursor.ps1',
+        'HostAddressLookup.cs',
+        'Install-CopilotSkill.ps1',
+        'XdeCli.ps1'
+    )) {
+        Copy-Item -LiteralPath (Join-Path $repo ('scripts\' + $scriptName)) -Destination $scriptDirectory
+    }
+    $toolDirectory = Join-Path $stage 'tools'
+    New-Item -ItemType Directory -Path $toolDirectory | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repo 'tools\Mono.Cecil.dll') -Destination $toolDirectory
+    Copy-Item -LiteralPath (Join-Path $repo 'tools\Mono.Cecil.LICENSE.txt') -Destination $toolDirectory
+    $skillSourceDirectory = Join-Path $repo '.github\skills\hololens-1-skill'
+    $stageSkillDirectory = Join-Path $stage '.github\skills\hololens-1-skill'
     New-Item -ItemType Directory -Path $stageSkillDirectory | Out-Null
     Copy-Item -LiteralPath (Join-Path $skillSourceDirectory 'SKILL.md') -Destination $stageSkillDirectory
     Copy-Item -LiteralPath (Join-Path $artifacts 'Themes') -Destination $stage -Recurse

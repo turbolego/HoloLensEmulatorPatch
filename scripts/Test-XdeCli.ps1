@@ -11,7 +11,7 @@ try {
     & $installer -DestinationDirectory $destination
     $skill = Join-Path $destination 'SKILL.md'
     $config = Join-Path $destination 'patch-root.txt'
-    $source = Join-Path $PSScriptRoot '..\.github\skills\hololens-1-emulator\SKILL.md'
+    $source = Join-Path $PSScriptRoot '..\.github\skills\hololens-1-skill\SKILL.md'
     if ((Get-Content -LiteralPath $skill -Raw) -ne (Get-Content -LiteralPath $source -Raw) -or
         (Get-Content -LiteralPath $config -Raw).Trim() -ne [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) {
         throw 'Skill installation did not preserve the source and repository path.'

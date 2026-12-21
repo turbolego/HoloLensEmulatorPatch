@@ -53,6 +53,21 @@ try {
 Write-Host 'PASS: executable contains the supplied HoloLens application icon.'
 $type = $assembly.GetType('EmulatorControl', $true)
 $flags = [Reflection.BindingFlags]'Static, NonPublic'
+$statusError = [string][char]0x274C
+$statusOk = [string][char]0x2705
+$describeOriginalStatus = $type.GetMethod('DescribeOriginalEmulatorStatus', $flags)
+$describeImageStatus = $type.GetMethod('DescribeImageStatus', $flags)
+$describePatchedStatus = $type.GetMethod('DescribePatchedEmulatorStatus', $flags)
+$describeCopilotStatus = $type.GetMethod('DescribeCopilotSkillStatus', $flags)
+$missingOriginalStatus = [string]$describeOriginalStatus.Invoke($null, @('C:\missing HoloLens XDE'))
+$missingImageStatus = [string]$describeImageStatus.Invoke($null, @('C:\missing HoloLens image.vhd'))
+$missingPatchedStatus = [string]$describePatchedStatus.Invoke($null, @('C:\missing patched XDE'))
+if (-not $missingOriginalStatus.StartsWith($statusError) -or
+    -not $missingImageStatus.StartsWith($statusError) -or
+    -not $missingPatchedStatus.StartsWith($statusError)) {
+    throw 'Missing emulator components were not shown as errors.'
+}
+Write-Host 'PASS: missing original files, image and patched copy report error status.'
 $shouldOfferRetry = $type.GetMethod('IsPreviousInstanceNotClosed', $flags)
 foreach ($message in @(
     'XDE is already running.',
@@ -131,8 +146,13 @@ try {
     Add-Type -AssemblyName PresentationFramework
     $xaml = $assembly.GetManifestResourceStream('MainWindow.xaml')
     try { $window = [Windows.Markup.XamlReader]::Load($xaml) } finally { $xaml.Dispose() }
-    foreach ($name in @('ThemeLight', 'ThemeDark', 'ThemeY2K', 'MusicToggle', 'MarqueeBar', 'OperationProgress')) {
-        if ($null -eq $window.FindName($name)) { throw "Theme UI control is missing: $name" }
+    foreach ($name in @('ThemeLight', 'ThemeDark', 'ThemeY2K', 'MusicToggle', 'MarqueeBar',
+        'OperationProgress', 'LaunchOriginal', 'BuildPatched', 'LaunchPatched',
+        'EmulatorInstalledStatus', 'EmulatorImageStatus', 'EmulatorPatchedStatus', 'SkillStatus')) {
+        if ($null -eq $window.FindName($name)) { throw "UI control is missing: $name" }
+    }
+    if ($window.FindName('BuildPatched').Content -ne 'Build patched emulator') {
+        throw 'The separate patched-emulator build button is missing or mislabeled.'
     }
     $application = New-Object Windows.Application
     $themeManager = $assembly.GetType('HoloLensEmulatorPatch.Gui.ThemeManager', $true)
@@ -183,9 +203,30 @@ try {
     if ($progress.Visibility -ne [Windows.Visibility]::Visible) {
         throw 'The activity progress indicator was not shown during work.'
     }
+    if ($window.FindName('BuildPatched').IsEnabled) {
+        throw 'The patched-emulator build button remained enabled during an operation.'
+    }
     $setControlsEnabled.Invoke($control, @($true))
     if ($progress.Visibility -ne [Windows.Visibility]::Collapsed) {
         throw 'The activity progress indicator was not hidden after work.'
+    }
+    if (-not $window.FindName('BuildPatched').IsEnabled) {
+        throw 'The patched-emulator build button remained disabled after an operation.'
+    }
+    $patchedStatusFixture = Join-Path $skillFixture 'patched copy'
+    New-Item -ItemType Directory -Path $patchedStatusFixture | Out-Null
+    foreach ($name in @('XDE.exe', 'Microsoft.Xde.Wmi.dll', 'Xde.NetworkCompatibility.dll')) {
+        Set-Content -LiteralPath (Join-Path $patchedStatusFixture $name) -Value 'test patched component'
+    }
+    $window.FindName('PatchedDirectory').Text = $patchedStatusFixture
+    if (-not $window.FindName('EmulatorPatchedStatus').Text.StartsWith($statusOk)) {
+        throw 'A complete patched emulator copy was not shown as detected.'
+    }
+    $imageStatusFixture = Join-Path $skillFixture 'Flash.vhd'
+    Set-Content -LiteralPath $imageStatusFixture -Value 'test image'
+    $window.FindName('ImagePath').Text = $imageStatusFixture
+    if (-not $window.FindName('EmulatorImageStatus').Text.StartsWith($statusOk)) {
+        throw 'An existing emulator image was not shown as detected.'
     }
     $field = $type.GetField('skillDirectory', [Reflection.BindingFlags]'Instance, NonPublic')
     $field.SetValue($control, $fixtureDestination)
@@ -193,6 +234,9 @@ try {
     $button = $window.FindName('InstallSkill')
     if ($window.FindName('SkillStatus').Text -notlike '*Not installed*') {
         throw 'GUI did not display the initial skill status.'
+    }
+    if (-not $window.FindName('SkillStatus').Text.StartsWith($statusError)) {
+        throw 'A missing Copilot skill was not shown as an error.'
     }
     $button.RaiseEvent((New-Object Windows.RoutedEventArgs([Windows.Controls.Button]::ClickEvent)))
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -204,7 +248,11 @@ try {
         Start-Sleep -Milliseconds 50
     }
     if (-not $button.IsEnabled) { throw 'GUI skill installation timed out.' }
-    if ($window.FindName('SkillStatus').Text -notlike '*Installed and up to date*' -or
+    $installedSkillStatus = [string]$describeCopilotStatus.Invoke(
+        $null, @([string]$fixtureRepo, [string]$fixtureDestination))
+    if (-not $window.FindName('SkillStatus').Text.StartsWith($statusOk) -or
+        $window.FindName('SkillStatus').Text -notlike '*Copilot skill installed*' -or
+        -not $installedSkillStatus.StartsWith($statusOk) -or
         $window.FindName('Log').Text -notlike '*Copilot skill installed successfully*' -or
         (Get-Content -LiteralPath (Join-Path $fixtureDestination 'patch-root.txt') -Raw).Trim() -ne $fixtureRepo) {
         throw 'GUI skill install did not produce the expected files and status.'

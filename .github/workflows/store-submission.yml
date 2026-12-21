@@ -86,12 +86,14 @@ jobs:
             -ExpectedDisplayName $env:STORE_DISPLAY_NAME `
             -ExpectedVersion $env:PACKAGE_VERSION
 
-      - name: Run Store version, GUI, launcher, and CLI regressions
+      - name: Run Store version, GUI, build, launcher, and CLI regressions
         run: |
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeStorePackageVersion.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Store package version regression failed.' }
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -File .\scripts\Test-XdeGui.ps1
           if ($LASTEXITCODE -ne 0) { throw 'GUI regression failed.' }
+          & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeBuild.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Patch build wrapper regression failed.' }
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeLauncher.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Launcher regression failed.' }
           & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File .\scripts\Test-XdeCli.ps1

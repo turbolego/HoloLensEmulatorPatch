@@ -13,22 +13,32 @@ using System.Windows.Markup;
 
 internal sealed class EmulatorControl
 {
+    private const string StatusOk = "\u2705";
+    private const string StatusError = "\u274C";
+    private const string OriginalExeSha256 = "6FCCDC1FABBE36B4E376A6C94F7FCE486A3E2C668107FF6F420BD6838718214D";
+    private const string OriginalWmiSha256 = "B475F9CD6D3804BF4767D5DC67B61E7BF3C8012C5FA5D285524091FA8B409E4D";
+
     private readonly Window window;
     private readonly TextBox originalDirectory;
     private readonly TextBox patchedDirectory;
     private readonly TextBox imagePath;
     private readonly TextBox skillRepository;
+    private readonly TextBlock emulatorInstalledStatus;
+    private readonly TextBlock emulatorImageStatus;
+    private readonly TextBlock emulatorPatchedStatus;
     private readonly TextBlock skillStatus;
     private readonly TextBox diagnostics;
     private readonly TextBox log;
     private readonly ProgressBar operationProgress;
     private readonly Button launchOriginal;
+    private readonly Button buildPatched;
     private readonly Button launchPatched;
     private readonly Button refreshStatus;
     private readonly Button installSkill;
     private readonly string repositoryRoot;
     private readonly string launcher;
     private readonly string elevatedLauncher;
+    private readonly string elevatedBuilder;
     private readonly string powerShell;
     private readonly string skillDirectory;
 
@@ -39,11 +49,15 @@ internal sealed class EmulatorControl
         patchedDirectory = Find<TextBox>("PatchedDirectory");
         imagePath = Find<TextBox>("ImagePath");
         skillRepository = Find<TextBox>("SkillRepository");
+        emulatorInstalledStatus = Find<TextBlock>("EmulatorInstalledStatus");
+        emulatorImageStatus = Find<TextBlock>("EmulatorImageStatus");
+        emulatorPatchedStatus = Find<TextBlock>("EmulatorPatchedStatus");
         skillStatus = Find<TextBlock>("SkillStatus");
         diagnostics = Find<TextBox>("Diagnostics");
         log = Find<TextBox>("Log");
         operationProgress = Find<ProgressBar>("OperationProgress");
         launchOriginal = Find<Button>("LaunchOriginal");
+        buildPatched = Find<Button>("BuildPatched");
         launchPatched = Find<Button>("LaunchPatched");
         refreshStatus = Find<Button>("RefreshStatus");
         installSkill = Find<Button>("InstallSkill");
@@ -54,6 +68,7 @@ internal sealed class EmulatorControl
             : Path.GetFullPath(Path.Combine(applicationDirectory, ".."));
         launcher = Path.Combine(repositoryRoot, "scripts", "Start-Xde.ps1");
         elevatedLauncher = Path.Combine(repositoryRoot, "scripts", "Invoke-XdeLaunch.ps1");
+        elevatedBuilder = Path.Combine(repositoryRoot, "scripts", "Invoke-XdeBuild.ps1");
         // Determine PowerShell executable: prefer Windows PowerShell if present, otherwise fall back to PowerShell Core (pwsh).
         string windowsPowerShell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -80,12 +95,16 @@ internal sealed class EmulatorControl
         }
 
         launchOriginal.Click += delegate { Launch("Original"); };
+        buildPatched.Click += delegate { BuildPatch(); };
         launchPatched.Click += delegate { Launch("Patched"); };
         refreshStatus.Click += delegate { RefreshDiagnostics(); };
         installSkill.Click += delegate { InstallSkill(); };
+        originalDirectory.TextChanged += delegate { RefreshSetupStatus(); };
+        patchedDirectory.TextChanged += delegate { RefreshSetupStatus(); };
+        imagePath.TextChanged += delegate { RefreshSetupStatus(); };
         skillRepository.TextChanged += delegate { RefreshSkillStatus(); };
         RefreshDiagnostics();
-        AppendLog("Ready. Launch requests prompt for administrator approval when needed.");
+        AppendLog("Ready. Patch builds and launch requests prompt for administrator approval when needed.");
     }
 
     private T Find<T>(string name) where T : FrameworkElement
@@ -118,6 +137,9 @@ internal sealed class EmulatorControl
         text.AppendLine("Skill directory: " + skillDirectory);
         text.AppendLine("Launcher: " + launcher + " (" + FileStatus(launcher) + ")");
         text.AppendLine("Elevation wrapper: " + elevatedLauncher + " (" + FileStatus(elevatedLauncher) + ")");
+        text.AppendLine("Build helper: " + elevatedBuilder + " (" + FileStatus(elevatedBuilder) + ")");
+        text.AppendLine("Mono.Cecil: " + Path.Combine(repositoryRoot, "tools", "Mono.Cecil.dll")
+            + " (" + FileStatus(Path.Combine(repositoryRoot, "tools", "Mono.Cecil.dll")) + ")");
         text.AppendLine("Windows PowerShell: " + powerShell + " (" + FileStatus(powerShell) + ")");
         text.AppendLine("Original XDE: " + DescribeFile(originalDirectory.Text, "XDE.exe"));
         text.AppendLine("Patched XDE: " + DescribeFile(patchedDirectory.Text, "XDE.exe"));
@@ -147,12 +169,87 @@ internal sealed class EmulatorControl
             }
         }
         diagnostics.Text = text.ToString();
+        RefreshSetupStatus();
+    }
+
+    private void RefreshSetupStatus()
+    {
+        emulatorInstalledStatus.Text = DescribeOriginalEmulatorStatus(originalDirectory.Text);
+        emulatorImageStatus.Text = DescribeImageStatus(imagePath.Text);
+        emulatorPatchedStatus.Text = DescribePatchedEmulatorStatus(patchedDirectory.Text);
         RefreshSkillStatus();
     }
 
     private void RefreshSkillStatus()
     {
-        skillStatus.Text = "Copilot skill: " + DescribeSkillStatus(skillRepository.Text, skillDirectory);
+        skillStatus.Text = DescribeCopilotSkillStatus(skillRepository.Text, skillDirectory);
+    }
+
+    private static string DescribeOriginalEmulatorStatus(string directory)
+    {
+        try
+        {
+            directory = FullPath(directory, "Original XDE folder");
+            string exe = Path.Combine(directory, "XDE.exe");
+            string wmi = Path.Combine(directory, "Microsoft.Xde.Wmi.dll");
+            if (!File.Exists(exe) || !File.Exists(wmi))
+                return StatusError + " Emulator installed — original XDE files missing";
+            if (GetSha256(exe) != OriginalExeSha256 || GetSha256(wmi) != OriginalWmiSha256)
+                return StatusError + " Emulator installed — supported Microsoft build not detected";
+            return StatusOk + " Emulator installed — supported Microsoft build detected";
+        }
+        catch (IOException error) { return StatusError + " Emulator installed — " + error.Message; }
+        catch (UnauthorizedAccessException error) { return StatusError + " Emulator installed — " + error.Message; }
+        catch (ArgumentException error) { return StatusError + " Emulator installed — " + error.Message; }
+        catch (NotSupportedException error) { return StatusError + " Emulator installed — " + error.Message; }
+        catch (System.Security.SecurityException error) { return StatusError + " Emulator installed — " + error.Message; }
+        catch (CryptographicException error) { return StatusError + " Emulator installed — " + error.Message; }
+    }
+
+    private static string DescribeImageStatus(string path)
+    {
+        try
+        {
+            path = FullPath(path, "Image VHD");
+            return File.Exists(path)
+                ? StatusOk + " Emulator image detected"
+                : StatusError + " Emulator image missing";
+        }
+        catch (IOException error) { return StatusError + " Emulator image — " + error.Message; }
+        catch (UnauthorizedAccessException error) { return StatusError + " Emulator image — " + error.Message; }
+        catch (ArgumentException error) { return StatusError + " Emulator image — " + error.Message; }
+        catch (NotSupportedException error) { return StatusError + " Emulator image — " + error.Message; }
+        catch (System.Security.SecurityException error) { return StatusError + " Emulator image — " + error.Message; }
+    }
+
+    private static string DescribePatchedEmulatorStatus(string directory)
+    {
+        try
+        {
+            directory = FullPath(directory, "Patched XDE folder");
+            string exe = Path.Combine(directory, "XDE.exe");
+            string wmi = Path.Combine(directory, "Microsoft.Xde.Wmi.dll");
+            string helper = Path.Combine(directory, "Xde.NetworkCompatibility.dll");
+            if (!File.Exists(exe) || !File.Exists(wmi) || !File.Exists(helper))
+                return StatusError + " Emulator patched — build missing or incomplete";
+            if (GetSha256(exe) == OriginalExeSha256 || GetSha256(wmi) == OriginalWmiSha256)
+                return StatusError + " Emulator patched — required patch not detected";
+            return StatusOk + " Emulator patched — required files detected";
+        }
+        catch (IOException error) { return StatusError + " Emulator patched — " + error.Message; }
+        catch (UnauthorizedAccessException error) { return StatusError + " Emulator patched — " + error.Message; }
+        catch (ArgumentException error) { return StatusError + " Emulator patched — " + error.Message; }
+        catch (NotSupportedException error) { return StatusError + " Emulator patched — " + error.Message; }
+        catch (System.Security.SecurityException error) { return StatusError + " Emulator patched — " + error.Message; }
+        catch (CryptographicException error) { return StatusError + " Emulator patched — " + error.Message; }
+    }
+
+    private static string DescribeCopilotSkillStatus(string repository, string destination)
+    {
+        string status = DescribeSkillStatus(repository, destination);
+        return status == "Installed and up to date."
+            ? StatusOk + " Copilot skill installed"
+            : StatusError + " Copilot skill — " + status;
     }
 
     private static string DescribeSkillStatus(string repository, string destination)
@@ -245,6 +342,7 @@ internal sealed class EmulatorControl
     private void SetControlsEnabled(bool enabled)
     {
         launchOriginal.IsEnabled = enabled;
+        buildPatched.IsEnabled = enabled;
         launchPatched.IsEnabled = enabled;
         refreshStatus.IsEnabled = enabled;
         installSkill.IsEnabled = enabled;
@@ -268,6 +366,13 @@ internal sealed class EmulatorControl
         {
             return "invalid path (" + error.Message + ")";
         }
+    }
+
+    private static string GetSha256(string path)
+    {
+        using (SHA256 hash = SHA256.Create())
+        using (FileStream stream = File.OpenRead(path))
+            return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", String.Empty);
     }
 
     private static string GetVmStatus(string name)
@@ -468,6 +573,93 @@ internal sealed class EmulatorControl
                 SetControlsEnabled(true);
                 RefreshDiagnostics();
                 if (offerRetry) ShowPreviousInstanceDialog();
+            }));
+        });
+    }
+
+    private void BuildPatch()
+    {
+        string source;
+        string destination;
+        string cecil = Path.Combine(repositoryRoot, "tools", "Mono.Cecil.dll");
+        try
+        {
+            source = FullPath(originalDirectory.Text, "Original XDE folder");
+            destination = FullPath(patchedDirectory.Text, "Patched XDE folder");
+            if (!File.Exists(elevatedBuilder))
+                throw new FileNotFoundException("Patch build helper not found.", elevatedBuilder);
+            if (!File.Exists(powerShell))
+                throw new FileNotFoundException("Windows PowerShell not found.", powerShell);
+            if (!File.Exists(cecil))
+                throw new FileNotFoundException("Mono.Cecil dependency not found.", cecil);
+            if (Directory.Exists(destination) || File.Exists(destination))
+                throw new IOException("Patched destination already exists. Choose a new Patched XDE folder; existing files are never overwritten.");
+        }
+        catch (Exception error)
+        {
+            AppendLog("Cannot build patched emulator: " + error.Message);
+            return;
+        }
+
+        MessageBoxResult confirmation = MessageBox.Show(window,
+            "Build a patched copy of the inspected Microsoft XDE files?\n\n"
+                + "Original: " + source + "\n"
+                + "New patched copy: " + destination + "\n\n"
+                + "The installed Microsoft files will not be changed. The build will stop if the source does not match the verified version or the destination already exists.",
+            "Build patched emulator", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirmation != MessageBoxResult.Yes) return;
+
+        string logDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "HoloLensEmulatorPatch", "Logs");
+        string logPath = Path.Combine(logDirectory, "build-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".log");
+        string arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -File " + QuoteArgument(elevatedBuilder)
+            + " -SourceDirectory " + QuoteArgument(source)
+            + " -DestinationDirectory " + QuoteArgument(destination)
+            + " -CecilPath " + QuoteArgument(cecil)
+            + " -LogPath " + QuoteArgument(logPath);
+        SetControlsEnabled(false);
+        AppendLog("Building a patched emulator copy. Administrator approval may be requested.");
+        Task.Factory.StartNew(delegate
+        {
+            string result;
+            string finalOutput = String.Empty;
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo(powerShell, arguments);
+                Directory.CreateDirectory(logDirectory);
+                info.WorkingDirectory = repositoryRoot;
+                info.UseShellExecute = true;
+                if (!new WindowsPrincipal(WindowsIdentity.GetCurrent())
+                    .IsInRole(WindowsBuiltInRole.Administrator))
+                    info.Verb = "runas";
+                info.WindowStyle = ProcessWindowStyle.Hidden;
+                using (Process process = Process.Start(info))
+                {
+                    int logPosition = 0;
+                    while (!process.WaitForExit(250))
+                    {
+                        string delta = ReadLogDelta(logPath, ref logPosition, false);
+                        if (delta.Length == 0) continue;
+                        window.Dispatcher.BeginInvoke(new Action(delegate { AppendLogOutput(delta); }));
+                    }
+                    finalOutput = ReadLogDelta(logPath, ref logPosition, true);
+                    result = "Patched emulator build exit code: " + process.ExitCode;
+                    if (!File.Exists(logPath))
+                        result += Environment.NewLine + "No build log was created. The helper may have failed before executing: " + elevatedBuilder;
+                    if (process.ExitCode == 0)
+                        result += Environment.NewLine + "Patched copy: " + destination;
+                }
+            }
+            catch (Exception error)
+            {
+                result = "Patched emulator build failed: " + error;
+            }
+            window.Dispatcher.BeginInvoke(new Action(delegate
+            {
+                AppendLogOutput(finalOutput);
+                AppendLog(result);
+                SetControlsEnabled(true);
+                RefreshDiagnostics();
             }));
         });
     }

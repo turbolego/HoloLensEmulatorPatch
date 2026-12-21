@@ -1,6 +1,8 @@
 ---
 name: hololens-1-emulator
 description: Use when debugging, deploying to, or testing a HoloLens first-generation application with the patched Microsoft HoloLens 1 emulator on this Windows machine.
+metadata:
+  version: 1.0.0
 ---
 
 # HoloLens 1 patched emulator

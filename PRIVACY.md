@@ -1,6 +1,6 @@
 # Privacy Policy for HoloLensEmulatorPatch
 
-Last updated: November 30, 2026
+Last updated: December 21, 2026
 
 HoloLensEmulatorPatch is published by Turbolego. This policy describes the
 HoloLensEmulatorPatch control panel and its compatibility helper. Microsoft
@@ -12,9 +12,13 @@ inside the emulator are separate products or services.
 To launch and troubleshoot the emulator, the control panel checks information
 on your device, including configured file paths, file availability, whether
 the app is running as an administrator, the emulator VM state, and XDE process
-identifiers and executable paths. Paths may contain your Windows username.
-The launcher also checks the emulator files and image, and records launch
-messages and errors.
+identifiers and executable paths. The setup-status row also reads local file
+hashes to identify the supported original XDE build and detect the expected
+patched files. Paths may contain your Windows username.
+When you build a patched copy, the app verifies the selected Microsoft XDE
+source files and copies the files it patches into the selected destination;
+it does not modify the installed Microsoft originals. The launcher checks the
+emulator files and image, and records build and launch messages and errors.
 
 If you choose to install the Copilot skill, the control panel checks the skill
 files and stores the selected patch repository path in your user profile. The
@@ -29,7 +33,7 @@ not sent to Turbolego by the helper.
 ## Local logs and retention
 
 The control panel displays diagnostics and launch messages on your device.
-Launcher logs are written under
+Build and launcher logs are written under
 `%LOCALAPPDATA%\Microsoft\HoloLensEmulatorPatch\Logs`. They may contain file
 paths, usernames in those paths, process IDs, timestamps, and error details.
 The app does not automatically delete these logs; you can delete the log files

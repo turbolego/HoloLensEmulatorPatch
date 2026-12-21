@@ -1,5 +1,5 @@
 param(
-    [string]$DestinationDirectory = (Join-Path $env:USERPROFILE '.copilot\skills\hololens-1-emulator'),
+    [string]$DestinationDirectory = (Join-Path $env:USERPROFILE '.copilot\skills\hololens-1-skill'),
     [switch]$Force
 )
 
@@ -10,7 +10,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 }
 
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$source = Join-Path $root '.github\skills\hololens-1-emulator\SKILL.md'
+$source = Join-Path $root '.github\skills\hololens-1-skill\SKILL.md'
 $skill = Join-Path $DestinationDirectory 'SKILL.md'
 $config = Join-Path $DestinationDirectory 'patch-root.txt'
 if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {

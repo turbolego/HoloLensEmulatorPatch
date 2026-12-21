@@ -386,11 +386,12 @@ the app has been certified or released.
 
 #### Copilot and cross-project CLI
 
-For Copilot debugging in other local HoloLens projects, use the CLI and the
-personal [hololens-1-emulator skill](.github/skills/hololens-1-emulator/SKILL.md)
-together. The skill is task-specific guidance, not an automatic Visual Studio
-deployment setting. Install it once from this repository with Windows PowerShell
-5.1 (no administrator rights needed):
+For Copilot development and debugging in other local HoloLens 1 projects, use
+the CLI and the personal [hololens-1-skill](.github/skills/hololens-1-skill/SKILL.md)
+together. It covers app development and desktop UI workflows as well as the
+patched emulator; it is not an automatic Visual Studio deployment setting.
+Install it once from this repository with Windows PowerShell 5.1 (no
+administrator rights needed):
 
 ```powershell
 & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile `
@@ -398,7 +399,7 @@ deployment setting. Install it once from this repository with Windows PowerShell
 if ($LASTEXITCODE -ne 0) { throw 'Skill installation failed.' }
 ```
 
-This copies the skill to `%USERPROFILE%\.copilot\skills\hololens-1-emulator`
+This copies the skill to `%USERPROFILE%\.copilot\skills\hololens-1-skill`
 and records this checkout's absolute path in `patch-root.txt`. The checkout
 must remain available; rerun the installer with `-Force` to update those two
 files after changing the skill or moving the checkout. The installer refuses
@@ -408,8 +409,8 @@ projects, not remote machines or cloud agents. See
 
 Start a new Copilot session in a HoloLens project and use, for example:
 
-> Use the hololens-1-emulator skill to debug this project on the patched
-> HoloLens 1 emulator. Verify the running XDE path before deploying.
+> Use the hololens-1-skill to develop and test this HoloLens 1 app on the
+> patched emulator. Verify the running XDE path before deploying.
 
 Copilot can select the skill when relevant; the prompt makes the intent
 explicit. In VS Code, **Chat: Open Customizations** can show available skills.
@@ -418,17 +419,30 @@ Copilot's normal permissions. It also documents HoloLens 1 navigation, gestures
 and switching between simulation and typing input; these are emulator-window
 controls, not CLI commands.
 
+For app development, HoloLens 1 targets UWP and uses x86 for both the physical
+device and first-generation emulator. Unity projects export a UWP Visual Studio
+solution; native UWP/DirectX is also an option. Check the project's Unity,
+Visual Studio, SDK, and mixed-reality package versions before changing its
+toolchain: HoloLens 1 documentation often covers legacy versions and does not
+automatically apply to HoloLens 2, OpenXR, or newer MRTK workflows. For physical
+deployment, verify the Visual Studio target and follow the project's device
+pairing and USB or Wi-Fi procedure. The skill includes these distinctions and
+links to Microsoft's [tool installation](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/install-the-tools),
+[Visual Studio deployment](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/advanced-concepts/using-visual-studio),
+[first-generation emulator](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/advanced-concepts/using-the-hololens-emulator),
+and [HoloLens 1 Unity tutorial](https://learn.microsoft.com/en-us/windows/mixed-reality/develop/unity/tutorials/holograms-100).
+
 ### ClawHub distribution
 
 The standalone skill is configured for ClawHub distribution at
-[ClawHub — hololens-1-emulator](https://clawhub.ai/turbolego/skills/hololens-1-emulator)
+[ClawHub — hololens-1-skill](https://clawhub.ai/turbolego/skills/hololens-1-skill)
 for OpenClaw-compatible agents. After the first release, install it with:
 
 ```bash
-openclaw skills install turbolego/hololens-1-emulator
+openclaw skills install turbolego/hololens-1-skill
 ```
 
-Updates to `.github/skills/hololens-1-emulator/SKILL.md` on `main`
+Updates to `.github/skills/hololens-1-skill/SKILL.md` on `main`
 automatically publish a new patch release. The workflow uploads only that
 skill's files, waits for ClawHub's publication checks, syncs the `latest` tag,
 and verifies the public version. Repository maintainers must add the
@@ -439,7 +453,7 @@ by disabling `bump_version`.
 The same CLI works without Copilot from any project directory:
 
 ```powershell
-$patchRoot = (Get-Content -LiteralPath "$env:USERPROFILE\.copilot\skills\hololens-1-emulator\patch-root.txt" -Raw).Trim()
+$patchRoot = (Get-Content -LiteralPath "$env:USERPROFILE\.copilot\skills\hololens-1-skill\patch-root.txt" -Raw).Trim()
 $cli = Join-Path $patchRoot 'scripts\XdeCli.ps1'
 $ps51 = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 & $ps51 -NoProfile -File $cli status

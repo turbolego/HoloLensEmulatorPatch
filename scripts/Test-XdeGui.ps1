@@ -131,13 +131,15 @@ Write-Host 'PASS: GUI argument quoting, path validation and invalid-path diagnos
 $skillFixture = Join-Path ([IO.Path]::GetTempPath()) ('xde gui skill ' + [guid]::NewGuid().ToString('N'))
 $fixtureRepo = Join-Path $skillFixture 'checkout'
 $fixtureScripts = Join-Path $fixtureRepo 'scripts'
-$fixtureSource = Join-Path $fixtureRepo '.github\skills\hololens-1-emulator'
+$fixtureSource = Join-Path $fixtureRepo '.github\skills\hololens-1-skill'
 $fixtureDestination = Join-Path $skillFixture 'personal skill'
+$patchedStatusFixture = Join-Path $skillFixture 'patched copy'
+$imageStatusFixture = Join-Path $skillFixture 'Flash.vhd'
 try {
     New-Item -ItemType Directory -Path $fixtureScripts,$fixtureSource -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repo 'scripts\Install-CopilotSkill.ps1') -Destination $fixtureScripts
     Copy-Item -LiteralPath (Join-Path $repo 'scripts\XdeCli.ps1') -Destination $fixtureScripts
-    Copy-Item -LiteralPath (Join-Path $repo '.github\skills\hololens-1-emulator\SKILL.md') -Destination $fixtureSource
+    Copy-Item -LiteralPath (Join-Path $repo '.github\skills\hololens-1-skill\SKILL.md') -Destination $fixtureSource
     $describeSkill = $type.GetMethod('DescribeSkillStatus', $flags)
     if ($describeSkill.Invoke($null, @([string]$fixtureRepo, [string]$fixtureDestination)) -notlike 'Not installed*') {
         throw 'Missing skill was not reported.'
@@ -213,7 +215,6 @@ try {
     if (-not $window.FindName('BuildPatched').IsEnabled) {
         throw 'The patched-emulator build button remained disabled after an operation.'
     }
-    $patchedStatusFixture = Join-Path $skillFixture 'patched copy'
     New-Item -ItemType Directory -Path $patchedStatusFixture | Out-Null
     foreach ($name in @('XDE.exe', 'Microsoft.Xde.Wmi.dll', 'Xde.NetworkCompatibility.dll')) {
         Set-Content -LiteralPath (Join-Path $patchedStatusFixture $name) -Value 'test patched component'
@@ -222,7 +223,6 @@ try {
     if (-not $window.FindName('EmulatorPatchedStatus').Text.StartsWith($statusOk)) {
         throw 'A complete patched emulator copy was not shown as detected.'
     }
-    $imageStatusFixture = Join-Path $skillFixture 'Flash.vhd'
     Set-Content -LiteralPath $imageStatusFixture -Value 'test image'
     $window.FindName('ImagePath').Text = $imageStatusFixture
     if (-not $window.FindName('EmulatorImageStatus').Text.StartsWith($statusOk)) {
@@ -278,6 +278,12 @@ try {
     }
     Write-Host 'PASS: GUI skill button, installed files, and missing, stale, different and incomplete status.'
 } finally {
+    if (Test-Path -LiteralPath $patchedStatusFixture) {
+        Remove-Item -LiteralPath $patchedStatusFixture -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $imageStatusFixture) {
+        Remove-Item -LiteralPath $imageStatusFixture -Force
+    }
     foreach ($path in @(
         (Join-Path $fixtureDestination 'SKILL.md'),
         (Join-Path $fixtureDestination 'patch-root.txt'),

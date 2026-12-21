@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release the HoloLens 1 emulator skill to ClawHub."""
+"""Release the HoloLens 1 development skill to ClawHub."""
 import argparse
 import hashlib
 import json
@@ -14,9 +14,9 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL_DIR = ROOT / ".github" / "skills" / "hololens-1-emulator"
+SKILL_DIR = ROOT / ".github" / "skills" / "hololens-1-skill"
 SKILL_FILE = SKILL_DIR / "SKILL.md"
-SLUG = "hololens-1-emulator"
+SLUG = "hololens-1-skill"
 OWNER = "turbolego"
 REGISTRY = "https://clawhub.ai"
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")

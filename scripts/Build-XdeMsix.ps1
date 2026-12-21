@@ -72,8 +72,8 @@ try {
     New-Item -ItemType Directory -Path $toolDirectory | Out-Null
     Copy-Item -LiteralPath (Join-Path $repo 'tools\Mono.Cecil.dll') -Destination $toolDirectory
     Copy-Item -LiteralPath (Join-Path $repo 'tools\Mono.Cecil.LICENSE.txt') -Destination $toolDirectory
-    $skillSourceDirectory = Join-Path $repo '.github\skills\hololens-1-emulator'
-    $stageSkillDirectory = Join-Path $stage '.github\skills\hololens-1-emulator'
+    $skillSourceDirectory = Join-Path $repo '.github\skills\hololens-1-skill'
+    $stageSkillDirectory = Join-Path $stage '.github\skills\hololens-1-skill'
     New-Item -ItemType Directory -Path $stageSkillDirectory | Out-Null
     Copy-Item -LiteralPath (Join-Path $skillSourceDirectory 'SKILL.md') -Destination $stageSkillDirectory
     Copy-Item -LiteralPath (Join-Path $artifacts 'Themes') -Destination $stage -Recurse

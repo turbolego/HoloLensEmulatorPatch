@@ -79,7 +79,7 @@ try {
         'scripts\XdeCli.ps1',
         'tools\Mono.Cecil.dll',
         'tools\Mono.Cecil.LICENSE.txt',
-        '.github\skills\hololens-1-emulator\SKILL.md',
+        '.github\skills\hololens-1-skill\SKILL.md',
         'Themes\Light.xaml',
         'Themes\Dark.xaml',
         'Themes\Y2K.xaml',

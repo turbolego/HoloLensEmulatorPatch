@@ -74,14 +74,14 @@ internal sealed class EmulatorControl
             "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
         powerShell = File.Exists(windowsPowerShell) ? windowsPowerShell : "pwsh";
         skillDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".copilot", "skills", "hololens-1-emulator");
+            ".copilot", "skills", "hololens-1-skill");
         string kits = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             "Windows Kits", "10");
         originalDirectory.Text = Path.Combine(kits, "Microsoft XDE", "10.0.17763.0");
         patchedDirectory.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Microsoft", "HoloLensEmulatorPatch", "Emulator");
         imagePath.Text = Path.Combine(kits, "Emulation", "HoloLens", "10.0.17763.0", "Flash.vhd");
-        if (File.Exists(Path.Combine(repositoryRoot, ".github", "skills", "hololens-1-emulator", "SKILL.md")))
+        if (File.Exists(Path.Combine(repositoryRoot, ".github", "skills", "hololens-1-skill", "SKILL.md")))
             skillRepository.Text = repositoryRoot;
         else
         {
@@ -271,7 +271,7 @@ internal sealed class EmulatorControl
                 if (!String.Equals(installedRoot.TrimEnd('\\'), selectedRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                     return "Installed for a different repository: " + installedRoot;
             }
-            string source = Path.Combine(installedRoot, ".github", "skills", "hololens-1-emulator", "SKILL.md");
+            string source = Path.Combine(installedRoot, ".github", "skills", "hololens-1-skill", "SKILL.md");
             if (!File.Exists(source)) return "Installed, but the source skill is missing or inaccessible: " + source;
             using (SHA256 hash = SHA256.Create())
             {
@@ -297,7 +297,7 @@ internal sealed class EmulatorControl
             if (!File.Exists(installer)) throw new FileNotFoundException("Skill installer not found.", installer);
             string cli = Path.Combine(root, "scripts", "XdeCli.ps1");
             if (!File.Exists(cli)) throw new FileNotFoundException("Skill CLI not found.", cli);
-            string source = Path.Combine(root, ".github", "skills", "hololens-1-emulator", "SKILL.md");
+            string source = Path.Combine(root, ".github", "skills", "hololens-1-skill", "SKILL.md");
             if (!File.Exists(source)) throw new FileNotFoundException("Skill source not found.", source);
             if (!File.Exists(powerShell)) throw new FileNotFoundException("Windows PowerShell not found.", powerShell);
         }
@@ -322,7 +322,7 @@ internal sealed class EmulatorControl
             // Ensure destination directory exists
             Directory.CreateDirectory(skillDirectory);
             // Copy SKILL.md
-            string sourceSkill = Path.Combine(root, ".github", "skills", "hololens-1-emulator", "SKILL.md");
+            string sourceSkill = Path.Combine(root, ".github", "skills", "hololens-1-skill", "SKILL.md");
             string destSkill = Path.Combine(skillDirectory, "SKILL.md");
             File.Copy(sourceSkill, destSkill, true);
             // Write patch-root.txt

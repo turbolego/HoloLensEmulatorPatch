@@ -23,7 +23,7 @@ class PublishClawHubTests(unittest.TestCase):
         self.assertEqual(paths, ["SKILL.md"])
         payload = publisher.build_payload("1.0.0", files)
         self.assertEqual([item["path"] for item in payload["files"]], ["SKILL.md"])
-        self.assertEqual(payload["slug"], "hololens-1-emulator")
+        self.assertEqual(payload["slug"], "hololens-1-skill")
 
     @patch.object(publisher, "remote_versions", return_value=[])
     @patch.object(publisher, "publication", return_value={})

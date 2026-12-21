@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".github/skills/hololens-1-emulator/SKILL.md"
+      - ".github/skills/hololens-1-skill/SKILL.md"
   workflow_dispatch:
     inputs:
       bump_version:
@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: clawhub-hololens-1-emulator
+  group: clawhub-hololens-1-skill
   cancel-in-progress: false
 
 jobs:
@@ -59,11 +59,11 @@ jobs:
         run: |
           version="$(python3 scripts/publish-clawhub.py bump --write)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          git add .github/skills/hololens-1-emulator/SKILL.md
+          git add .github/skills/hololens-1-skill/SKILL.md
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "ci: release hololens-1-emulator $version" \
+            git commit -m "ci: release hololens-1-skill $version" \
               -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
             git push origin HEAD:main
           fi

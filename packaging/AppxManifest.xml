@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap uap10 rescap">
-  <Identity Name="Turbolego.HoloLensEmulatorPatch" Publisher="CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75" Version="1.0.1.0" ProcessorArchitecture="x64" />
+  <Identity Name="Turbolego.HoloLensEmulatorPatch" Publisher="CN=BB1A7F2A-A87C-44C8-8C14-84C6486E7E75" Version="1.0.2.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>HoloLensEmulatorPatch</DisplayName>
     <PublisherDisplayName>Turbolego</PublisherDisplayName>

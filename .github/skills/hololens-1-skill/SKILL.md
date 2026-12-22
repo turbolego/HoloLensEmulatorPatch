@@ -2,7 +2,7 @@
 name: hololens-1-skill
 description: Use when developing, building, deploying, debugging, or testing applications for first-generation HoloLens, including desktop Computer Use workflows and the patched HoloLens 1 emulator.
 metadata:
-  version: 1.0.0
+  version: 1.0.1
 ---
 
 # HoloLens 1 app development and emulator workflows

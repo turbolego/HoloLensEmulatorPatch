@@ -23,25 +23,40 @@ For app UI workflows, use available desktop Computer Use tooling to identify the
 
 The patch changes copied host-side XDE files; it does not change application code or automatically configure Visual Studio's deployment target.
 
-1. Locate the patch repository. Read and trim `%USERPROFILE%\.copilot\skills\hololens-1-skill\patch-root.txt` (created by its installer); if it is absent, use `$env:HOLOLENS_EMULATOR_PATCH_ROOT` when set. If neither exists, ask for the repository path. Verify that `scripts\XdeCli.ps1` exists there.
+1. Locate the patch repository. Read and trim `%USERPROFILE%\.copilot\skills\hololens-1-skill\patch-root.txt` (created by its installer); use `$env:HOLOLENS_EMULATOR_PATCH_ROOT` only if that file is absent or empty. If neither provides a repository path, ask for the repository path. Verify that `scripts\XdeCli.ps1` exists there.
 2. From any project directory, run Windows PowerShell 5.1:
 
    ```powershell
-   $patchRoot = (Get-Content -LiteralPath "$env:USERPROFILE\.copilot\skills\hololens-1-skill\patch-root.txt" -Raw).Trim()
+   $patchRootFile = Join-Path $env:USERPROFILE '.copilot\skills\hololens-1-skill\patch-root.txt'
+   if (Test-Path -LiteralPath $patchRootFile) {
+       $patchRoot = (Get-Content -LiteralPath $patchRootFile -Raw).Trim()
+   }
+   if (-not $patchRoot) { $patchRoot = $env:HOLOLENS_EMULATOR_PATCH_ROOT }
+   if (-not $patchRoot -or -not (Test-Path -LiteralPath (Join-Path $patchRoot 'scripts\XdeCli.ps1'))) { throw 'Patch repository not found. Ask the user for the repository path.' }
    & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File (Join-Path $patchRoot 'scripts\XdeCli.ps1') status
    if ($LASTEXITCODE -ne 0) { throw 'Emulator status failed.' }
    ```
 
-   When using the environment-variable fallback, set `$patchRoot` from that variable instead. Status is JSON. Confirm the patched files and image exist and inspect `Processes`: an entry with `IsPatched: true` identifies the configured patched XDE path. `IsPatched: null` means the process path was unavailable, not that it is patched. Status does not prove that the patch regressions passed, the VM is booted, or simulation input works.
-3. If a patched XDE is already running, reuse it; do not start a second copy. If another XDE is running, do not stop it or start another automatically. Tell the user and request that they close it normally before switching. If none is running, start the patched emulator from an **elevated Windows PowerShell 5.1** terminal:
+   When using the environment-variable fallback, set `$patchRoot` from that variable instead. Status is JSON. Confirm the patched XDE executable and the patched VM image exist at the paths reported in the status output. If either path is missing or unreadable, follow row 5 of the table and do not launch XDE. Inspect `Processes`: an entry with `IsPatched: true` identifies the configured patched XDE path. `IsPatched: null` means the process path was unavailable, not that it is patched. Status does not prove that the patch regressions passed, the VM is booted, or simulation input works.
+3. Check `Processes` and follow the matching row:
+
+   | # | State | Action | Report |
+   | --- | --- | --- | --- |
+   | 1 | Patched XDE running | Reuse it; do not start a second copy. | Report the configured patched XDE path. |
+   | 2 | Another XDE running | Do not stop it or start another; ask the user to close it normally before switching. | Tell the user that another XDE is running. |
+   | 3 | No XDE running and elevation available | Start the patched emulator from an elevated Windows PowerShell 5.1 terminal. | Report whether launch succeeded. |
+   | 4 | No XDE running and elevation unavailable | Do not start it; provide the required command and ask the user to run it elevated. | Explain that elevation is required. |
+   | 5 | Required patch files missing | Follow the patch repository README's build and regression steps. | Surface any failures. |
+
+   For row 3, run:
 
    ```powershell
    & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File (Join-Path $patchRoot 'scripts\XdeCli.ps1') start
    if ($LASTEXITCODE -ne 0) { throw 'Patched emulator launch failed.' }
    ```
 
-   Do not bypass preflight or security warnings, stop unrelated processes, or silently fall back to original XDE. If elevation is unavailable, explain the required command to the user. If files are missing, use the patch repository README's build and regression steps, and surface failures.
-4. Wait for the guest to boot, rerun `status`, and confirm the actual XDE path. Use the current project's own build, deployment and debugger procedures to target the running HoloLens 1 emulator. Inspect those procedures rather than assuming a particular package, IP address, debugger, or deployment command. Some projects' deployment scripts target physical devices: do not run them against a device when the requested target is the emulator. Starting patched XDE does not guarantee Visual Studio will reuse it; check the target and running path after deployment. Report unverified deployment, attachment, boot, or simulation input honestly.
+   Do not bypass preflight or security warnings, stop unrelated processes, or silently fall back to original XDE.
+4. Wait for the guest to boot, rerun `status`, and confirm the actual XDE path. Use the current project's own build, deployment and debugger procedures to target the running HoloLens 1 emulator. Inspect those procedures rather than assuming a particular package, IP address, debugger, or deployment command. Some projects' deployment scripts target physical devices: do not run them against a device when the requested target is the emulator. Starting patched XDE does not guarantee Visual Studio will reuse it; check the target and running path after deployment. If the running XDE path is not the configured patched path, or `IsPatched` is not true, stop before testing, report the mismatch with the observed path, and do not claim patched verification. Do not stop or restart XDE without user confirmation. Before deploying, confirm the Visual Studio solution platform is x86 and the deployment target is the HoloLens emulator (the emulator target in the Debug target dropdown, or the equivalent for the project). If the target is unclear or set to a device, ask the user to select the emulator before continuing. Report unverified deployment, attachment, boot, or simulation input honestly.
 
 ## Emulator movement and gestures
 

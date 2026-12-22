@@ -1,0 +1,26 @@
+name: hololens-1-skill-eval
+description: Auto-generated eval for hololens-1-skill.
+skill: hololens-1-skill
+version: "1.0"
+config:
+  trials_per_task: 1
+  timeout_seconds: 300
+  parallel: false
+  executor: copilot-sdk
+  model: auto
+metrics:
+  - name: task_completion
+    weight: 0.7
+    threshold: 0.8
+    description: Did the skill complete trigger and anti-trigger checks?
+  - name: efficiency
+    weight: 0.3
+    threshold: 0.7
+    description: Did the skill stay within the per-task total-token limit, including evaluator context?
+graders:
+  - type: behavior
+    name: token-budget
+    config:
+      max_tokens: 40000
+tasks:
+  - "tasks/*.yaml"

@@ -167,7 +167,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Launcher regression failed.' }
 
 Omitting `-ExpectPatched` tests the original failure conditions against an
 original installation; that baseline is only appropriate on a reproducing host.
-These are host regression checks, not application E2E tests.
+These are host regression checks, not application E2E tests. For a concrete
+application E2E how-to (logic tests, Device Portal lifecycle, and a desktop
+harness with loopback HTTP readout, plus the UWP readout limitation), see
+[docs/e2e-testing.md](docs/e2e-testing.md).
 
 ## Compare the original and patched emulator
 
